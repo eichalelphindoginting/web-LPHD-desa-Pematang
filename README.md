@@ -1,36 +1,54 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# LPHD Desa Pematang
 
-## Getting Started
+Situs resmi Lembaga Pengelola Hutan Desa Pematang, dibangun dengan Next.js.
 
-First, run the development server:
+## Menjalankan situs
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000` di browser.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Mengubah konten
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Data flora, fauna, dan produk ada di `data/biodiversity.ts`.
+- Placeholder bertanda `[ISI NANTI]` perlu dilengkapi pengelola.
+- Foto struktur LPHD, flora, fauna, dan air terjun diletakkan di `public/images` dan `public/media`.
 
-## Learn More
+## Cuaca
 
-To learn more about Next.js, take a look at the following resources:
+Widget memakai WeatherAPI.com untuk menampilkan kondisi cuaca saat ini di sekitar Desa Pematang. Buat akun gratis, ambil API key, lalu tambahkan ke `.env.local`:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```env
+WEATHERAPI_KEY=masukkan_kunci_di_sini
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Kunci hanya digunakan oleh server. Paket gratis WeatherAPI mencantumkan penggunaan komersial dan 100.000 panggilan per bulan; situs juga mencantumkan WeatherAPI.com sebagai sumber sesuai ketentuannya. Data diambil ulang maksimal setiap 15 menit.
 
-## Deploy on Vercel
+## Menyiapkan Supabase untuk berita, foto, dan admin
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Di Supabase Dashboard, buka **SQL Editor**, lalu jalankan isi `supabase/migrations/20261128000000_lphd_content.sql`. Skrip ini membuat tabel, kebijakan akses, dan bucket `lphd-media`.
+2. Di **Authentication > Sign In / Providers** (atau pengaturan Auth), matikan **Allow new users to sign up** agar hanya akun yang dibuat pengelola yang dapat masuk.
+3. Buka **Authentication > Users**, pilih **Add user**, lalu buat satu akun admin dengan email dan kata sandi yang kuat.
+4. `.env.local` harus berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dari halaman **Project Settings > API Keys**. Jangan masukkan secret/service role key ke variabel `NEXT_PUBLIC_` atau ke browser.
+5. Jalankan ulang `npm run dev`, buka `/admin`, lalu masuk dengan akun email tadi.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Berita disimpan pada tabel `public.news`; metadata foto ada di `public.photos`, sedangkan berkasnya berada di bucket Supabase Storage `lphd-media`. Di formulir berita, foto sampul dapat diunggah langsung atau dipilih dari foto sebelumnya. Foto JPG, PNG, dan WebP maksimal 8 MB. File `.env.local` diabaikan Git; saat deploy, masukkan variabel berikut melalui pengaturan environment platform hosting:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
+WEATHERAPI_KEY=...
+```
+
+## Deploy ke Vercel
+
+1. Impor repository Git ke Vercel. Jika repository yang diimpor adalah folder induk, atur **Root Directory** ke `web-pengelola-desa-pematang`.
+2. Pilih framework **Next.js** (biasanya terdeteksi otomatis) dan tambahkan tiga environment variable di atas untuk environment **Production** dan **Preview**. Jangan unggah isi `.env.local` ke Git.
+3. Pastikan migrasi Supabase sudah dijalankan dan akun admin sudah dibuat sebelum memakai fitur admin.
+4. Setelah mendapat domain Vercel, buka **Supabase > Authentication > URL Configuration**. Atur **Site URL** ke domain produksi, lalu masukkan domain produksi dan pola preview Vercel yang sesuai ke **Redirect URLs**. Untuk reset kata sandi atau tautan autentikasi email, alamat tujuan harus diizinkan di sini.
+5. Deploy atau redeploy setelah environment variable disimpan. Build command bawaan Next.js Vercel dapat digunakan.
+
+Kebijakan tulis pada migrasi memberi akses kepada peran `authenticated`, sehingga langkah mematikan pendaftaran publik penting. Jangan bagikan akun admin. Setelah migrasi dan akun dibuat, situs dapat membaca serta mengelola konten dari Supabase.

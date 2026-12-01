@@ -1,0 +1,27 @@
+import { createSupabasePublicClient } from "@/lib/supabase/public";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+
+export async function GET() {
+  if (!isSupabaseConfigured()) return Response.json({ error: "Supabase belum dikonfigurasi." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  try {
+    const supabase = createSupabasePublicClient();
+    const [{ data: news, error: newsError }, { data: photos, error: photosError }] = await Promise.all([
+      supabase.from("news").select("id,title,excerpt,body,published_at,cover_photo_id").eq("status", "published").order("published_at", { ascending: false }),
+      supabase.from("photos").select("id,storage_path,alt,uploaded_at").order("uploaded_at", { ascending: false }),
+    ]);
+    if (newsError || photosError) throw newsError ?? photosError;
+    const mappedPhotos = (photos ?? []).map((photo) => ({
+      id: photo.id,
+      fileName: photo.storage_path.split("/").at(-1) ?? photo.storage_path,
+      src: supabase.storage.from("lphd-media").getPublicUrl(photo.storage_path).data.publicUrl,
+      alt: photo.alt,
+      uploadedAt: photo.uploaded_at,
+    }));
+    return Response.json({
+      news: (news ?? []).map((item) => ({ id: item.id, title: item.title, excerpt: item.excerpt, body: item.body, publishedAt: item.published_at, coverPhotoId: item.cover_photo_id })),
+      photos: mappedPhotos,
+    }, { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return Response.json({ error: "Konten belum tersedia. Pastikan migrasi database Supabase sudah dijalankan." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+  }
+}

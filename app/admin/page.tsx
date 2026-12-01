@@ -1,0 +1,118 @@
+"use client";
+
+import { FormEvent, useEffect, useState } from "react";
+
+type AdminPhoto = { id: string; src: string; alt: string; uploadedAt: string };
+type AdminNews = { id: string; title: string; excerpt: string; body: string; publishedAt: string; coverPhotoId: string | null };
+
+export default function AdminPage() {
+  const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
+  const [configured, setConfigured] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [news, setNews] = useState<AdminNews[]>([]);
+  const [photos, setPhotos] = useState<AdminPhoto[]>([]);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function loadContent() {
+    const response = await fetch("/api/content", { cache: "no-store" });
+    if (!response.ok) throw new Error("Konten situs gagal dimuat.");
+    const data = await response.json();
+    setNews(data.news ?? []);
+    setPhotos(data.photos ?? []);
+  }
+
+  useEffect(() => {
+    fetch("/api/admin/session", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((status) => {
+        setConfigured(status.configured);
+        setLoggedIn(status.loggedIn);
+        if (status.loggedIn) return loadContent();
+      })
+      .catch(() => setError("Server tidak dapat dihubungi."));
+  }, []);
+
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/admin/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Login gagal.");
+      setPassword(""); setLoggedIn(true); setMessage("Login berhasil."); await loadContent();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Login gagal."); }
+    finally { setBusy(false); }
+  }
+
+  async function publishNews(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setMessage("");
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    try {
+      let coverPhotoId = String(form.get("coverPhotoId") ?? "") || null;
+      const photo = form.get("photo");
+      if (photo instanceof File && photo.size > 0) {
+        const alt = String(form.get("photoAlt") ?? "").trim();
+        if (!alt) throw new Error("Tambahkan deskripsi foto agar aksesibilitasnya terjaga.");
+        const uploadForm = new FormData();
+        uploadForm.set("photo", photo);
+        uploadForm.set("alt", alt);
+        const uploadResponse = await fetch("/api/admin/photos", { method: "POST", body: uploadForm });
+        const uploaded = await uploadResponse.json();
+        if (!uploadResponse.ok) throw new Error(uploaded.error || "Foto sampul gagal diunggah.");
+        coverPhotoId = uploaded.photo.id;
+      }
+      const payload = { title: form.get("title"), excerpt: form.get("excerpt"), body: form.get("body"), coverPhotoId };
+      const response = await fetch("/api/admin/news", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Berita gagal disimpan.");
+      formElement.reset(); await loadContent(); setMessage("Berita berhasil diterbitkan beserta foto sampulnya.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Berita gagal disimpan."); }
+    finally { setBusy(false); }
+  }
+
+  async function deleteNews(id: string) {
+    if (!window.confirm("Hapus berita ini dari situs?")) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const response = await fetch(`/api/admin/news?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Berita gagal dihapus.");
+      await loadContent(); setMessage("Berita telah dihapus.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Berita gagal dihapus."); }
+    finally { setBusy(false); }
+  }
+
+  async function logout() {
+    await fetch("/api/admin/logout", { method: "POST" });
+    setLoggedIn(false); setNews([]); setPhotos([]); setMessage("");
+  }
+
+  if (loggedIn === null) return <main className="admin-loading">Memuat halaman admin…</main>;
+  if (!loggedIn) return <main className="admin-shell"><section className="admin-login-card">
+    <a className="admin-back" href="/">← Kembali ke situs</a><span className="eyebrow">AREA PENGELOLA</span><h1>Login admin</h1><p>Masuk untuk menerbitkan berita LPHD Desa Pematang.</p>
+    {!configured && <div className="admin-alert error">Supabase belum dikonfigurasi. Isi URL proyek dan publishable key di .env.local, lalu mulai ulang server.</div>}
+    {error && <div className="admin-alert error">{error}</div>}
+    <form className="admin-form" onSubmit={login}><label>Email admin<input type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required /></label><label>Kata sandi<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required /></label><button className="button button-dark" disabled={busy || !configured}>{busy ? "Memeriksa…" : "Masuk ke admin"} <span>↗</span></button></form>
+  </section></main>;
+
+  return <main className="admin-shell"><div className="admin-dashboard">
+    <header className="admin-topbar"><a className="admin-back" href="/">← Lihat situs</a><div><span className="eyebrow">LPHD DESA PEMATANG</span><h1>Ruang admin</h1></div><button className="admin-logout" onClick={logout}>Keluar ↗</button></header>
+    {message && <div className="admin-alert success">{message}</div>}{error && <div className="admin-alert error">{error}</div>}
+    <div className="admin-content-grid"><section className="admin-panel"><span className="eyebrow">PUBLIKASI BARU</span><h2>Tulis berita</h2><p className="admin-panel-copy">Unggah foto langsung saat menulis berita, atau pilih sampul yang sudah pernah diunggah.</p><form className="admin-form admin-news-form" onSubmit={publishNews}>
+      <label>Judul berita<input name="title" required maxLength={120} placeholder="Contoh: Kegiatan penanaman pohon" /></label>
+      <label>Ringkasan<textarea name="excerpt" required maxLength={300} rows={3} placeholder="Ringkasan singkat yang tampil di kartu berita" /></label>
+      <label>Isi berita<textarea name="body" required maxLength={12000} rows={8} placeholder="Tulis isi berita…" /></label>
+      <label>Unggah foto sampul<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+      <label>Deskripsi foto<input name="photoAlt" maxLength={180} placeholder="Contoh: Warga menanam bibit pohon di hutan desa" /></label>
+      {photos.length > 0 && <label>Atau pilih foto sebelumnya<select name="coverPhotoId" defaultValue=""><option value="">Gunakan foto yang diunggah di atas / tanpa sampul</option>{photos.map((photo) => <option key={photo.id} value={photo.id}>{photo.alt}</option>)}</select></label>}
+      <small className="admin-help">Foto JPG, PNG, atau WebP maksimal 8 MB.</small>
+      <button className="button button-dark" disabled={busy}>{busy ? "Menyimpan berita…" : "Terbitkan berita"} <span>↗</span></button>
+    </form></section><section className="admin-panel"><span className="eyebrow">SUDAH DITERBITKAN</span><h2>Daftar berita <small>({news.length})</small></h2>{news.length ? <div className="admin-news-list">{news.map((item) => {
+      const cover = photos.find((photo) => photo.id === item.coverPhotoId);
+      return <article className="admin-news-item" key={item.id}>{cover && <img src={cover.src} alt={cover.alt} width={120} height={90} />}<div><h3>{item.title}</h3><p>{item.excerpt}</p><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { dateStyle: "long" })}</small></div><button onClick={() => deleteNews(item.id)} disabled={busy} aria-label={`Hapus ${item.title}`}>Hapus</button></article>;
+    })}</div> : <p className="admin-empty">Belum ada berita. Berita yang diterbitkan akan tampil di beranda.</p>}</section></div>
+  </div></main>;
+}
