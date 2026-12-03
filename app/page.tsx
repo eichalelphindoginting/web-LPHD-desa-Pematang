@@ -16,6 +16,11 @@ type PublishedSpecies = { id: string; category: "flora" | "fauna"; name: string;
 type PublishedProduct = { id: string; name: string; price: string; description: string; imageSrc: string | null; imageSrcs?: string[]; createdAt: string };
 
 const iucnLabels: Record<string, string> = { EX: "Punah", EW: "Punah di Alam Liar", CR: "Kritis", EN: "Genting", VU: "Rentan", NT: "Hampir Terancam", LC: "Risiko Rendah", DD: "Data Kurang", NE: "Belum Dievaluasi" };
+const heroSlides = [
+  { src: "/images/background-beranda.png", alt: "Hutan Desa Pematang" },
+  { src: "/media/air-terjun/IMG-20261127-WA0201.jpg", alt: "Air Terjun Cecakhah Way Pekhos" },
+  { src: "/media/air-terjun/IMG-20261127-WA0202.jpg", alt: "Alam dan aliran air di kawasan hutan Desa Pematang" },
+];
 
 function ManagedSpeciesCard({ item, onOpen }: { item: PublishedSpecies; onOpen: (item: PublishedSpecies) => void }) {
   return <article className="species-card managed-species-card image-only-species-card" key={item.id}>
@@ -76,6 +81,10 @@ function WeatherCard() {
 }
 
 export default function Home() {
+  const [heroSlide, setHeroSlide] = useState(0);
+  const heroArtRef = useRef<HTMLDivElement>(null);
+  const heroProgressRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const previousHeroSlideRef = useRef<number | null>(null);
   const [activeSpecies, setActiveSpecies] = useState<"flora" | "fauna">("flora");
   const [query, setQuery] = useState("");
   const [activeKups, setActiveKups] = useState<"khumbai" | "damar">("khumbai");
@@ -93,6 +102,33 @@ export default function Home() {
   const newsTrackRef = useRef<HTMLDivElement>(null);
   const newsCardRefs = useRef<(HTMLElement | null)[]>([]);
   const newsDialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const interval = window.setInterval(() => setHeroSlide((index) => (index + 1) % heroSlides.length), 7000);
+    return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const image = heroArtRef.current?.querySelector<HTMLImageElement>(`[data-hero-slide="${heroSlide}"]`);
+    const previousIndex = previousHeroSlideRef.current;
+    const previousImage = previousIndex === null ? null : heroArtRef.current?.querySelector<HTMLImageElement>(`[data-hero-slide="${previousIndex}"]`);
+    const progress = heroProgressRefs.current[heroSlide];
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      heroArtRef.current?.querySelectorAll<HTMLImageElement>("[data-hero-slide]").forEach((slide, index) => { gsap.set(slide, { autoAlpha: index === heroSlide ? 1 : 0, clearProps: "transform" }); });
+      heroProgressRefs.current.forEach((bar, index) => { if (bar) gsap.set(bar, { scaleY: index === heroSlide ? 1 : 0 }); });
+      previousHeroSlideRef.current = heroSlide;
+      return;
+    }
+    heroProgressRefs.current.forEach((bar) => { if (bar) gsap.set(bar, { scaleY: 0 }); });
+    const timeline = gsap.timeline();
+    if (previousImage && previousImage !== image) gsap.set(previousImage, { autoAlpha: 1 });
+    if (image) timeline.fromTo(image, { autoAlpha: previousIndex === null ? 1 : 0, scale: previousIndex === null ? 1 : 1.06 }, { autoAlpha: 1, scale: 1, duration: 1.15, ease: "power2.out" }, 0);
+    if (previousImage && previousImage !== image) timeline.to(previousImage, { autoAlpha: 0, duration: 1.05, ease: "power2.out" }, 0);
+    if (progress) timeline.fromTo(progress, { scaleY: 0 }, { scaleY: 1, duration: 7, ease: "none" }, 0);
+    previousHeroSlideRef.current = heroSlide;
+    return () => { timeline.kill(); };
+  }, [heroSlide]);
 
   const scrollNews = (direction: -1 | 1) => {
     const nextIndex = Math.max(0, Math.min(siteNews.length - 1, newsIndex + direction));
@@ -228,15 +264,16 @@ export default function Home() {
 
     <main>
       <section className="hero" id="beranda">
-        <div className="hero-art" aria-hidden="true"><Image className="hero-background" src="/images/background-beranda.png" alt="" fill priority sizes="100vw" /></div>
+        <div className="hero-art" ref={heroArtRef} aria-hidden="true">{heroSlides.map((slide, index) => <Image key={slide.src} className="hero-background" data-hero-slide={index} src={slide.src} alt="" fill priority={index === 0} sizes="100vw" style={{ opacity: index === heroSlide ? 1 : 0, zIndex: index === heroSlide ? 2 : 1 }} />)}</div>
         <div className="hero-shade" aria-hidden="true"></div>
+        <div className="hero-slide-indicators" role="group" aria-label="Pilih foto latar beranda">{heroSlides.map((slide, index) => <button key={slide.src} type="button" className={heroSlide === index ? "active" : ""} aria-label={`Tampilkan foto ${index + 1}: ${slide.alt}`} aria-pressed={heroSlide === index} onClick={() => setHeroSlide(index)}><span className="hero-slide-track"><span ref={(element) => { heroProgressRefs.current[index] = element; }} className="hero-slide-progress" /></span></button>)}<small>{String(heroSlide + 1).padStart(2, "0")} / {String(heroSlides.length).padStart(2, "0")}</small></div>
         <div className="hero-content page-wrap"><div className="hero-copy-panel">
           <span className="eyebrow eyebrow-light"><i></i> SEMANGAT LPHD DESA PEMATANG</span>
           <h1 className="hero-title"><span className="hero-title-line"><span>Hutan lestari</span></span><span className="hero-title-line hero-title-accent"><span> Masyarakat sejahtera</span></span><span className="slogan-rule" aria-hidden="true" /></h1>
           <p>Selamat datang di situs resmi LPHD Desa Pematang, Kec. Kalianda, Kab. Lampung Selatan, Lampung.</p>
           <div className="hero-actions"><a className="button button-honey" href="#tentang">Kenali LPHD <span>↓</span></a><a className="button button-glass" href="#kups">Jelajahi potensi <span>↗</span></a></div>
         </div></div>
-        <div className="hero-bottom"><span>01 / 07 — DESA PEMATANG</span><span>LAMPUNG SELATAN, LAMPUNG</span></div>
+        <div className="hero-bottom"><span>{String(heroSlide + 1).padStart(2, "0")} / {String(heroSlides.length).padStart(2, "0")} — DESA PEMATANG</span><span>LAMPUNG SELATAN, LAMPUNG</span></div>
       </section>
 
       <section className="stat-strip"><div className="page-wrap stats">
