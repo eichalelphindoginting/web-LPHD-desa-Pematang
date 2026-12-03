@@ -6,6 +6,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 type AdminPhoto = { id: string; src: string; alt: string; uploadedAt: string };
 type AdminNews = { id: string; title: string; excerpt: string; body: string; publishedAt: string; coverPhotoId: string | null };
 type AdminSpecies = { id: string; category: "flora" | "fauna"; name: string; description: string; iucnStatus: string; images: { src: string; alt: string }[]; createdAt: string };
+type AdminProduct = { id: string; name: string; price: string; description: string; imageSrc: string | null; createdAt: string };
 
 const iucnStatuses = [
   ["EX", "Punah"], ["EW", "Punah di Alam Liar"], ["CR", "Kritis"], ["EN", "Genting"], ["VU", "Rentan"],
@@ -13,7 +14,7 @@ const iucnStatuses = [
 ] as const;
 
 export default function AdminPage() {
-  const [activeTab, setActiveTab] = useState<"news" | "flora" | "fauna">("news");
+  const [activeTab, setActiveTab] = useState<"news" | "flora" | "fauna" | "products">("news");
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [configured, setConfigured] = useState(true);
   const [email, setEmail] = useState("");
@@ -21,10 +22,12 @@ export default function AdminPage() {
   const [news, setNews] = useState<AdminNews[]>([]);
   const [photos, setPhotos] = useState<AdminPhoto[]>([]);
   const [species, setSpecies] = useState<AdminSpecies[]>([]);
+  const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [editingProduct, setEditingProduct] = useState<AdminProduct | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const visibleSpecies = activeTab === "news" ? [] : species.filter((item) => item.category === activeTab);
+  const visibleSpecies = activeTab === "news" || activeTab === "products" ? [] : species.filter((item) => item.category === activeTab);
 
   async function loadContent() {
     const response = await fetch("/api/content", { cache: "no-store" });
@@ -33,6 +36,7 @@ export default function AdminPage() {
     setNews(data.news ?? []);
     setPhotos(data.photos ?? []);
     setSpecies(data.species ?? []);
+    setProducts(data.products ?? []);
   }
 
   useEffect(() => {
@@ -154,9 +158,60 @@ export default function AdminPage() {
     finally { setBusy(false); }
   }
 
+  async function saveProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setMessage("");
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const file = form.get("productImage");
+    const uploadedPaths: string[] = [];
+    let saved = false;
+    try {
+      if (file instanceof File && file.size > 8 * 1024 * 1024) throw new Error("Ukuran foto produk maksimal 8 MB.");
+      let imagePath: string | null = null;
+      if (file instanceof File && file.size > 0) {
+        const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+        let extension = "";
+        if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) extension = "jpg";
+        else if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) extension = "png";
+        else if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") extension = "webp";
+        if (!extension) throw new Error("Gunakan foto JPG, PNG, atau WebP yang valid.");
+        imagePath = `products/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await createSupabaseBrowserClient().storage.from("lphd-media").upload(imagePath, file, { contentType: `image/${extension === "jpg" ? "jpeg" : extension}`, upsert: false });
+        if (uploadError) throw new Error("Foto produk gagal diunggah. Pastikan Anda login sebagai admin dan migrasi Storage sudah dijalankan.");
+        uploadedPaths.push(imagePath);
+      }
+
+      const payload = { id: editingProduct?.id, name: form.get("name"), price: form.get("price"), description: form.get("description"), imagePath };
+      const response = await fetch("/api/admin/products", { method: editingProduct ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Produk gagal disimpan.");
+      saved = true;
+      formElement.reset(); setEditingProduct(null); setMessage(editingProduct ? "Perubahan produk berhasil disimpan." : "Produk berhasil ditambahkan.");
+      try { await loadContent(); } catch { setError("Produk tersimpan, tetapi daftar belum dimuat ulang. Muat ulang halaman admin."); }
+    } catch (cause) {
+      if (!saved && uploadedPaths.length) {
+        try { await createSupabaseBrowserClient().storage.from("lphd-media").remove(uploadedPaths); } catch { /* File yatim dapat dibersihkan dari Supabase Storage bila jaringan pulih. */ }
+      }
+      setError(cause instanceof Error ? cause.message : "Produk gagal disimpan.");
+    } finally { setBusy(false); }
+  }
+
+  async function deleteProduct(id: string) {
+    if (!window.confirm("Hapus produk ini beserta fotonya?")) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const response = await fetch(`/api/admin/products?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Produk gagal dihapus.");
+      if (editingProduct?.id === id) setEditingProduct(null);
+      await loadContent(); setMessage("Produk berhasil dihapus.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Produk gagal dihapus."); }
+    finally { setBusy(false); }
+  }
+
   async function logout() {
     await fetch("/api/admin/logout", { method: "POST" });
-    setLoggedIn(false); setNews([]); setPhotos([]); setSpecies([]); setMessage("");
+    setLoggedIn(false); setNews([]); setPhotos([]); setSpecies([]); setProducts([]); setMessage("");
   }
 
   if (loggedIn === null) return <main className="admin-loading">Memuat halaman admin…</main>;
@@ -174,6 +229,7 @@ export default function AdminPage() {
       <button type="button" role="tab" aria-selected={activeTab === "news"} className={activeTab === "news" ? "active" : ""} onClick={() => { setActiveTab("news"); setError(""); setMessage(""); }}>Berita <span>{news.length}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "flora"} className={activeTab === "flora" ? "active" : ""} onClick={() => { setActiveTab("flora"); setError(""); setMessage(""); }}>Flora <span>{species.filter((item) => item.category === "flora").length}</span></button>
       <button type="button" role="tab" aria-selected={activeTab === "fauna"} className={activeTab === "fauna" ? "active" : ""} onClick={() => { setActiveTab("fauna"); setError(""); setMessage(""); }}>Fauna <span>{species.filter((item) => item.category === "fauna").length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "products"} className={activeTab === "products" ? "active" : ""} onClick={() => { setActiveTab("products"); setError(""); setMessage(""); }}>Produk KUPS <span>{products.length}</span></button>
     </div>
     {activeTab === "news" ? <div className="admin-content-grid">
       <section className="admin-panel"><span className="eyebrow">PUBLIKASI BARU</span><h2>Tulis berita</h2><p className="admin-panel-copy">Kelola artikel berita yang ditampilkan pada bagian Berita di beranda.</p><form className="admin-form admin-news-form" onSubmit={publishNews}>
@@ -190,6 +246,25 @@ export default function AdminPage() {
         const cover = photos.find((photo) => photo.id === item.coverPhotoId);
         return <article className="admin-news-item" key={item.id}>{cover && <img src={cover.src} alt={cover.alt} width={120} height={90} />}<div><h3>{item.title}</h3><p>{item.excerpt}</p><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { dateStyle: "long" })}</small></div><button onClick={() => deleteNews(item.id)} disabled={busy} aria-label={`Hapus ${item.title}`}>Hapus</button></article>;
       })}</div> : <p className="admin-empty">Belum ada berita. Berita yang diterbitkan akan tampil di beranda.</p>}</section>
+    </div> : activeTab === "products" ? <div className="admin-content-grid admin-product-grid">
+      <section className="admin-panel"><span className="eyebrow">HASIL KUPS DAMAR BUJUNG</span><h2>{editingProduct ? "Edit produk" : "Tambah produk"}</h2><p className="admin-panel-copy">Kelola nama, harga, deskripsi, dan foto produk yang tampil pada bagian hasil KUPS di beranda.</p>
+        <form className="admin-form" onSubmit={saveProduct} key={editingProduct?.id ?? "new-product"}>
+          <label>Nama produk<input name="name" required maxLength={120} defaultValue={editingProduct?.name ?? ""} placeholder="Contoh: Madu Trigona" /></label>
+          <label>Harga<input name="price" required maxLength={80} defaultValue={editingProduct?.price ?? ""} placeholder="Contoh: Rp 100.000 atau Hubungi kami" /></label>
+          <label>Deskripsi<textarea name="description" maxLength={1500} rows={4} defaultValue={editingProduct?.description ?? ""} placeholder="Jelaskan produk, ukuran, atau manfaatnya" /></label>
+          <label>Foto produk<input name="productImage" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+          {editingProduct?.imageSrc && <div className="admin-product-current-image"><img src={editingProduct.imageSrc} alt={`Foto ${editingProduct.name}`} /><span>Foto saat ini; pilih file baru jika ingin menggantinya.</span></div>}
+          <small className="admin-help">Foto JPG/PNG/WebP maksimal 8 MB. Foto baru akan menggantikan foto lama.</small>
+          <div className="admin-product-form-actions"><button className="button button-dark" disabled={busy}>{busy ? "Menyimpan..." : editingProduct ? "Simpan perubahan" : "Tambah produk"}</button>{editingProduct && <button type="button" className="admin-cancel-edit" onClick={() => setEditingProduct(null)} disabled={busy}>Batal edit</button>}</div>
+        </form>
+      </section>
+      <section className="admin-panel"><span className="eyebrow">DITAMPILKAN DI BERANDA</span><h2>Hasil KUPS <small>({products.length})</small></h2>
+        {products.length ? <div className="admin-product-list">{products.map((product) => <article className="admin-product-item" key={product.id}>
+          {product.imageSrc && <img src={product.imageSrc} alt={`Foto ${product.name}`} />}
+          <div><h3>{product.name}</h3><strong>{product.price}</strong>{product.description && <p>{product.description}</p>}</div>
+          <div className="admin-product-actions"><button type="button" onClick={() => { setEditingProduct(product); setError(""); setMessage(""); }} disabled={busy}>Edit</button><button type="button" onClick={() => deleteProduct(product.id)} disabled={busy}>Hapus</button></div>
+        </article>)}</div> : <p className="admin-empty">Belum ada hasil KUPS yang dikelola admin. Tambahkan produk melalui formulir ini.</p>}
+      </section>
     </div> : <div className="admin-content-grid admin-species-grid">
       <section className="admin-panel"><span className="eyebrow">KEANEKARAGAMAN HAYATI</span><h2>Tambah {activeTab === "flora" ? "flora" : "fauna"}</h2><p className="admin-panel-copy">Data yang ditambahkan di sini akan tampil pada halaman {activeTab === "flora" ? "Flora" : "Fauna"}. Isi status IUCN dan unggah hingga 6 foto untuk slideshow.</p>
         <form className="admin-form" onSubmit={publishSpecies} key={activeTab}>

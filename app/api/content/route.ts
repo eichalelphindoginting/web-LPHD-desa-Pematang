@@ -5,10 +5,11 @@ export async function GET() {
   if (!isSupabaseConfigured()) return Response.json({ error: "Supabase belum dikonfigurasi." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   try {
     const supabase = createSupabasePublicClient();
-    const [{ data: news, error: newsError }, { data: photos, error: photosError }, { data: species, error: speciesError }] = await Promise.all([
+    const [{ data: news, error: newsError }, { data: photos, error: photosError }, { data: species, error: speciesError }, { data: products, error: productsError }] = await Promise.all([
       supabase.from("news").select("id,title,excerpt,body,published_at,cover_photo_id").eq("status", "published").order("published_at", { ascending: false }),
       supabase.from("photos").select("id,storage_path,alt,uploaded_at").order("uploaded_at", { ascending: false }),
       supabase.from("species").select("id,category,name,description,iucn_status,image_paths,created_at").order("created_at", { ascending: false }),
+      supabase.from("kups_products").select("id,name,price,description,image_path,created_at").order("created_at", { ascending: false }),
     ]);
     if (newsError || photosError || speciesError) throw newsError ?? photosError ?? speciesError;
     const mappedPhotos = (photos ?? []).map((photo) => ({
@@ -31,6 +32,14 @@ export async function GET() {
           src: supabase.storage.from("lphd-media").getPublicUrl(storagePath).data.publicUrl,
           alt: `${item.name} — foto ${index + 1}`,
         })),
+        createdAt: item.created_at,
+      })),
+      products: (productsError ? [] : products ?? []).map((item) => ({
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        description: item.description,
+        imageSrc: item.image_path ? supabase.storage.from("lphd-media").getPublicUrl(item.image_path).data.publicUrl : null,
         createdAt: item.created_at,
       })),
     }, { headers: { "Cache-Control": "no-store" } });

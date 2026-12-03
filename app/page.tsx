@@ -3,7 +3,6 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { gsap } from "gsap";
-import { products } from "../data/biodiversity";
 
 const wa = (number: string, text = "Halo, saya ingin bertanya.") => {
   const digits = number.replace(/\D/g, "");
@@ -14,6 +13,7 @@ const wa = (number: string, text = "Halo, saya ingin bertanya.") => {
 type PublishedPhoto = { id: string; src: string; alt: string };
 type PublishedNews = { id: string; title: string; excerpt: string; body: string; publishedAt: string; coverPhotoId: string | null };
 type PublishedSpecies = { id: string; category: "flora" | "fauna"; name: string; description: string; iucnStatus: string; images: { src: string; alt: string }[]; createdAt: string };
+type PublishedProduct = { id: string; name: string; price: string; description: string; imageSrc: string | null; createdAt: string };
 
 const iucnLabels: Record<string, string> = { EX: "Punah", EW: "Punah di Alam Liar", CR: "Kritis", EN: "Genting", VU: "Rentan", NT: "Hampir Terancam", LC: "Risiko Rendah", DD: "Data Kurang", NE: "Belum Dievaluasi" };
 
@@ -77,6 +77,7 @@ export default function Home() {
   const [siteNews, setSiteNews] = useState<PublishedNews[]>([]);
   const [sitePhotos, setSitePhotos] = useState<PublishedPhoto[]>([]);
   const [siteSpecies, setSiteSpecies] = useState<PublishedSpecies[]>([]);
+  const [siteProducts, setSiteProducts] = useState<PublishedProduct[]>([]);
   const [newsIndex, setNewsIndex] = useState(0);
   const [selectedNews, setSelectedNews] = useState<PublishedNews | null>(null);
   const newsTrackRef = useRef<HTMLDivElement>(null);
@@ -149,6 +150,7 @@ export default function Home() {
         setSiteNews(content.news ?? []);
         setSitePhotos(content.photos ?? []);
         setSiteSpecies(content.species ?? []);
+        setSiteProducts(content.products ?? []);
       })
       .catch(() => undefined);
   }, []);
@@ -268,7 +270,11 @@ export default function Home() {
         </div> : <div className="kups-content" role="tabpanel">
           <div className="kups-intro"><div><span className="eyebrow">BUDIDAYA LEBAH TRIGONA · SEJAK 2023</span><h3>KUPS Damar<br /><em>Bujung</em></h3></div><p>KUPS Damar Bujung membudidayakan lebah Trigona di lahan pribadi di bawah naungan LPHD Pematang. Lokasi dipilih untuk menjaga keamanan dan menyediakan sumber nektar yang lebih memadai.</p></div>
           <div className="damar-story"><div><span className="eyebrow">TUMBUH BERSAMA ALAM</span><h3>Satu lahan,<br />banyak kehidupan.</h3><p>KUPS Damar Bujung dibentuk pada 2023, berawal dari ketertarikan pada budidaya lebah Trigona. Sistem agrosilvopastura memadukan tanaman berkayu, pertanian, dan peternakan.</p><div className="contact-links"><a href={wa("082181711009", "Halo, saya ingin bertanya tentang produk KUPS Damar Bujung.")} className="button button-dark">WhatsApp 0821 8171 1009 <span>↗</span></a><a href="https://instagram.com/kupsmadu.2026" target="_blank" rel="noreferrer">Instagram @kupsmadu.2026 ↗</a></div></div><div className="agro-graphic"><div className="agro-center">KEHIDUPAN<br />SELARAS</div><div className="agro-node node-tree"><span>🌳</span><b>Tanaman berkayu</b></div><div className="agro-node node-crop"><span>🌱</span><b>Vanili · pisang · kelapa</b></div><div className="agro-node node-bee"><span>🐝</span><b>Lebah Trigona</b></div><div className="agro-node node-goat"><span>🐐</span><b>Peternakan kambing</b></div><div className="agro-note">AGROSILVOPASTURA</div></div></div>
-          <div className="product-heading"><span className="eyebrow">HASIL KUPS DAMAR BUJUNG</span><h3>Rasa dan karya dari desa.</h3><p>Produk dapat dipesan langsung melalui WhatsApp.</p></div><div className="product-grid">{products.map((product, i) => <article className="product-card" key={product.name}><div className={`product-art product-${i}`}><span>{i < 3 ? "🍯" : i === 3 ? "🧪" : "🏠"}</span><small>{product.image} · placeholder</small></div><div className="product-info"><div><h4>{product.name}</h4><strong>{product.price}</strong></div><a href={wa("082181711009", `Halo, saya ingin memesan ${product.name}.`)} aria-label={`Pesan ${product.name} melalui WhatsApp`}>↗</a></div></article>)}</div>
+          <div className="product-heading"><span className="eyebrow">HASIL KUPS DAMAR BUJUNG</span><h3>Rasa dan karya dari desa.</h3><p>Produk dapat dipesan langsung melalui WhatsApp.</p></div>
+          {siteProducts.length ? <div className="product-grid">{siteProducts.map((product, index) => <article className="product-card" key={product.id}>
+            <div className={`product-art product-${index % 5}`}>{product.imageSrc ? <img src={product.imageSrc} alt={product.name} loading="lazy" /> : <span>Produk KUPS</span>}</div>
+            <div className="product-info"><div><h4>{product.name}</h4><strong>{product.price}</strong>{product.description && <p>{product.description}</p>}</div><a href={wa("082181711009", `Halo, saya ingin memesan ${product.name}.`)} aria-label={`Pesan ${product.name} melalui WhatsApp`}>↗</a></div>
+          </article>)}</div> : <div className="products-empty"><p>Produk KUPS akan tampil di sini setelah ditambahkan melalui admin.</p><a href="/admin">Kelola produk KUPS ↗</a></div>}
         </div>}
         <div className="nature-video-section">
           <div className="nature-video-copy"><span className="eyebrow">VIDEO ALAM PEMATANG</span><h3>Air terjun, hutan,<br /><em>dan madu.</em></h3><p>Kenali suasana alam di sekitar Air Terjun Cecakhah dan budidaya lebah madu KUPS Damar Bujung.</p><a href="/media/video/IMG_9329.MOV" download>Unduh video jika tidak bisa diputar ↗</a></div>
