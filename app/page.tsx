@@ -270,6 +270,13 @@ export default function Home() {
           <div className="damar-story"><div><span className="eyebrow">TUMBUH BERSAMA ALAM</span><h3>Satu lahan,<br />banyak kehidupan.</h3><p>KUPS Damar Bujung dibentuk pada 2023, berawal dari ketertarikan pada budidaya lebah Trigona. Sistem agrosilvopastura memadukan tanaman berkayu, pertanian, dan peternakan.</p><div className="contact-links"><a href={wa("082181711009", "Halo, saya ingin bertanya tentang produk KUPS Damar Bujung.")} className="button button-dark">WhatsApp 0821 8171 1009 <span>↗</span></a><a href="https://instagram.com/kupsmadu.2026" target="_blank" rel="noreferrer">Instagram @kupsmadu.2026 ↗</a></div></div><div className="agro-graphic"><div className="agro-center">KEHIDUPAN<br />SELARAS</div><div className="agro-node node-tree"><span>🌳</span><b>Tanaman berkayu</b></div><div className="agro-node node-crop"><span>🌱</span><b>Vanili · pisang · kelapa</b></div><div className="agro-node node-bee"><span>🐝</span><b>Lebah Trigona</b></div><div className="agro-node node-goat"><span>🐐</span><b>Peternakan kambing</b></div><div className="agro-note">AGROSILVOPASTURA</div></div></div>
           <div className="product-heading"><span className="eyebrow">HASIL KUPS DAMAR BUJUNG</span><h3>Rasa dan karya dari desa.</h3><p>Produk dapat dipesan langsung melalui WhatsApp.</p></div><div className="product-grid">{products.map((product, i) => <article className="product-card" key={product.name}><div className={`product-art product-${i}`}><span>{i < 3 ? "🍯" : i === 3 ? "🧪" : "🏠"}</span><small>{product.image} · placeholder</small></div><div className="product-info"><div><h4>{product.name}</h4><strong>{product.price}</strong></div><a href={wa("082181711009", `Halo, saya ingin memesan ${product.name}.`)} aria-label={`Pesan ${product.name} melalui WhatsApp`}>↗</a></div></article>)}</div>
         </div>}
+        <div className="nature-video-section">
+          <div className="nature-video-copy"><span className="eyebrow">VIDEO ALAM PEMATANG</span><h3>Air terjun, hutan,<br /><em>dan madu.</em></h3><p>Kenali suasana alam di sekitar Air Terjun Cecakhah dan budidaya lebah madu KUPS Damar Bujung.</p><a href="/media/video/IMG_9329.MOV" download>Unduh video jika tidak bisa diputar ↗</a></div>
+          <video className="nature-video-player" controls playsInline preload="none" poster="/media/air-terjun/IMG-20261127-WA0201.jpg" aria-label="Video suasana alam Air Terjun Cecakhah dan tempat budidaya madu">
+            <source src="/media/video/IMG_9329.MOV" type="video/quicktime" />
+            Browser tidak dapat memutar video MOV ini. Silakan unduh videonya.
+          </video>
+        </div>
       </div></section>
 
       
