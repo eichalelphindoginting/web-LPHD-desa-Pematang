@@ -1,9 +1,16 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 type AdminPhoto = { id: string; src: string; alt: string; uploadedAt: string };
 type AdminNews = { id: string; title: string; excerpt: string; body: string; publishedAt: string; coverPhotoId: string | null };
+type AdminSpecies = { id: string; category: "flora" | "fauna"; name: string; description: string; iucnStatus: string; images: { src: string; alt: string }[]; createdAt: string };
+
+const iucnStatuses = [
+  ["EX", "Punah"], ["EW", "Punah di Alam Liar"], ["CR", "Kritis"], ["EN", "Genting"], ["VU", "Rentan"],
+  ["NT", "Hampir Terancam"], ["LC", "Risiko Rendah"], ["DD", "Data Kurang"], ["NE", "Belum Dievaluasi"],
+] as const;
 
 export default function AdminPage() {
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
@@ -12,6 +19,7 @@ export default function AdminPage() {
   const [password, setPassword] = useState("");
   const [news, setNews] = useState<AdminNews[]>([]);
   const [photos, setPhotos] = useState<AdminPhoto[]>([]);
+  const [species, setSpecies] = useState<AdminSpecies[]>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -22,6 +30,7 @@ export default function AdminPage() {
     const data = await response.json();
     setNews(data.news ?? []);
     setPhotos(data.photos ?? []);
+    setSpecies(data.species ?? []);
   }
 
   useEffect(() => {
@@ -85,9 +94,67 @@ export default function AdminPage() {
     finally { setBusy(false); }
   }
 
+  async function publishSpecies(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError(""); setMessage("");
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const files = form.getAll("speciesImages").filter((value): value is File => value instanceof File && value.size > 0);
+    const uploadedPaths: string[] = [];
+    let saved = false;
+    try {
+      if (files.length > 6) throw new Error("Pilih maksimal 6 gambar untuk satu spesies.");
+      if (files.some((file) => file.size > 8 * 1024 * 1024)) throw new Error("Ukuran setiap foto maksimal 8 MB.");
+
+      const supabase = createSupabaseBrowserClient();
+      for (const file of files) {
+        const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+        let extension = "";
+        if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) extension = "jpg";
+        else if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) extension = "png";
+        else if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") extension = "webp";
+        if (!extension) throw new Error("Gunakan foto JPG, PNG, atau WebP yang valid.");
+        const path = `species/${crypto.randomUUID()}.${extension}`;
+        const { error: uploadError } = await supabase.storage.from("lphd-media").upload(path, file, { contentType: `image/${extension === "jpg" ? "jpeg" : extension}`, upsert: false });
+        if (uploadError) throw new Error("Foto gagal diunggah. Pastikan migrasi Storage sudah dijalankan dan Anda login sebagai admin.");
+        uploadedPaths.push(path);
+      }
+
+      const payload = {
+        category: form.get("category"),
+        name: form.get("name"),
+        description: form.get("description"),
+        iucnStatus: form.get("iucnStatus"),
+        imagePaths: uploadedPaths,
+      };
+      const response = await fetch("/api/admin/species", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Spesies gagal disimpan.");
+      saved = true;
+      formElement.reset(); setMessage("Data flora/fauna berhasil ditambahkan.");
+      try { await loadContent(); } catch { setError("Data tersimpan, tetapi daftar belum dimuat ulang. Muat ulang halaman admin."); }
+    } catch (cause) {
+      if (!saved && uploadedPaths.length) {
+        try { await createSupabaseBrowserClient().storage.from("lphd-media").remove(uploadedPaths); } catch { /* Bersihkan upload berikutnya dari Storage jika jaringan sedang terputus. */ }
+      }
+      setError(cause instanceof Error ? cause.message : "Data spesies gagal disimpan.");
+    } finally { setBusy(false); }
+  }
+
+  async function deleteSpecies(id: string) {
+    if (!window.confirm("Hapus data spesies ini beserta foto-fotonya?")) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const response = await fetch(`/api/admin/species?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Spesies gagal dihapus.");
+      await loadContent(); setMessage("Data spesies dan foto-fotonya telah dihapus.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Spesies gagal dihapus."); }
+    finally { setBusy(false); }
+  }
+
   async function logout() {
     await fetch("/api/admin/logout", { method: "POST" });
-    setLoggedIn(false); setNews([]); setPhotos([]); setMessage("");
+    setLoggedIn(false); setNews([]); setPhotos([]); setSpecies([]); setMessage("");
   }
 
   if (loggedIn === null) return <main className="admin-loading">Memuat halaman admin…</main>;
@@ -114,5 +181,22 @@ export default function AdminPage() {
       const cover = photos.find((photo) => photo.id === item.coverPhotoId);
       return <article className="admin-news-item" key={item.id}>{cover && <img src={cover.src} alt={cover.alt} width={120} height={90} />}<div><h3>{item.title}</h3><p>{item.excerpt}</p><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { dateStyle: "long" })}</small></div><button onClick={() => deleteNews(item.id)} disabled={busy} aria-label={`Hapus ${item.title}`}>Hapus</button></article>;
     })}</div> : <p className="admin-empty">Belum ada berita. Berita yang diterbitkan akan tampil di beranda.</p>}</section></div>
+    <div className="admin-content-grid admin-species-grid"><section className="admin-panel"><span className="eyebrow">KEANEKARAGAMAN HAYATI</span><h2>Tambah flora atau fauna</h2><p className="admin-panel-copy">Isi status konservasi IUCN dan unggah hingga 6 foto. Foto akan tampil sebagai slide pada kartu spesies.</p>
+      <form className="admin-form" onSubmit={publishSpecies}>
+        <label>Kategori<select name="category" defaultValue="flora" required><option value="flora">Flora</option><option value="fauna">Fauna</option></select></label>
+        <label>Nama spesies<input name="name" required maxLength={120} placeholder="Contoh: Anggrek hutan" /></label>
+        <label>Deskripsi<textarea name="description" required maxLength={3000} rows={5} placeholder="Ciri-ciri, habitat, dan informasi spesies" /></label>
+        <label>Status IUCN<select name="iucnStatus" defaultValue="" required><option value="" disabled>Pilih status IUCN</option>{iucnStatuses.map(([code, label]) => <option key={code} value={code}>{code} — {label}</option>)}</select></label>
+        <label>Foto spesies (boleh pilih beberapa)<input name="speciesImages" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label>
+        <small className="admin-help">Maksimal 6 foto, JPG/PNG/WebP, setiap foto maksimal 8 MB.</small>
+        <button className="button button-dark" disabled={busy}>{busy ? "Menyimpan spesies…" : "Tambah ke website"}</button>
+      </form>
+    </section><section className="admin-panel"><span className="eyebrow">DATA YANG DIKELOLA ADMIN</span><h2>Flora & fauna <small>({species.length})</small></h2>
+      {species.length ? <div className="admin-species-list">{species.map((item) => <article className="admin-species-item" key={item.id}>
+        {item.images.length > 0 && <div className="admin-species-thumbs">{item.images.slice(0, 4).map((image, index) => <img src={image.src} alt={image.alt} key={`${image.src}-${index}`} />)}{item.images.length > 4 && <span>+{item.images.length - 4}</span>}</div>}
+        <div className="admin-species-copy"><small>{item.category === "flora" ? "FLORA" : "FAUNA"} · IUCN {item.iucnStatus}</small><h3>{item.name}</h3><p>{item.description}</p><small>{item.images.length} foto · {item.images.length > 1 ? "akan dibuat slide" : "foto"}</small></div>
+        <button type="button" onClick={() => deleteSpecies(item.id)} disabled={busy} aria-label={`Hapus ${item.name}`}>Hapus</button>
+      </article>)}</div> : <p className="admin-empty">Belum ada data tambahan dari admin. Entri yang ditambahkan akan tampil di bagian flora dan fauna beranda.</p>}
+    </section></div>
   </div></main>;
 }

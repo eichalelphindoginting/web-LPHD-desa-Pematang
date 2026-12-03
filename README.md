@@ -13,7 +13,7 @@ Buka `http://localhost:3000` di browser.
 
 ## Mengubah konten
 
-- Data flora, fauna, dan produk ada di `data/biodiversity.ts`.
+- Data flora/fauna yang sudah ada mengikuti materi awal di `data/biodiversity.ts`; entri flora/fauna baru ditambahkan dari halaman `/admin` dan disimpan di Supabase.
 - Placeholder bertanda `[ISI NANTI]` perlu dilengkapi pengelola.
 - Foto struktur LPHD, flora, fauna, dan air terjun diletakkan di `public/images` dan `public/media`.
 
@@ -30,12 +30,15 @@ Kunci hanya digunakan oleh server. Paket gratis WeatherAPI mencantumkan pengguna
 ## Menyiapkan Supabase untuk berita, foto, dan admin
 
 1. Di Supabase Dashboard, buka **SQL Editor**, lalu jalankan isi `supabase/migrations/20261128000000_lphd_content.sql`. Skrip ini membuat tabel, kebijakan akses, dan bucket `lphd-media`.
-2. Di **Authentication > Sign In / Providers** (atau pengaturan Auth), matikan **Allow new users to sign up** agar hanya akun yang dibuat pengelola yang dapat masuk.
-3. Buka **Authentication > Users**, pilih **Add user**, lalu buat satu akun admin dengan email dan kata sandi yang kuat.
-4. `.env.local` harus berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dari halaman **Project Settings > API Keys**. Jangan masukkan secret/service role key ke variabel `NEXT_PUBLIC_` atau ke browser.
-5. Jalankan ulang `npm run dev`, buka `/admin`, lalu masuk dengan akun email tadi.
+2. Jalankan juga isi `supabase/migrations/20261203000000_species_management.sql` untuk mengaktifkan data flora/fauna yang dikelola admin.
+3. Di **Authentication > Sign In / Providers** (atau pengaturan Auth), matikan **Allow new users to sign up** agar hanya akun yang dibuat pengelola yang dapat masuk.
+4. Buka **Authentication > Users**, pilih **Add user**, lalu buat satu akun admin dengan email dan kata sandi yang kuat.
+5. `.env.local` harus berisi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` dari halaman **Project Settings > API Keys**. Jangan masukkan secret/service role key ke variabel `NEXT_PUBLIC_` atau ke browser.
+6. Jalankan ulang `npm run dev`, buka `/admin`, lalu masuk dengan akun email tadi.
 
 Berita disimpan pada tabel `public.news`; metadata foto ada di `public.photos`, sedangkan berkasnya berada di bucket Supabase Storage `lphd-media`. Di formulir berita, foto sampul dapat diunggah langsung atau dipilih dari foto sebelumnya. Foto JPG, PNG, dan WebP maksimal 8 MB. File `.env.local` diabaikan Git; saat deploy, masukkan variabel berikut melalui pengaturan environment platform hosting:
+
+Form flora/fauna admin menyimpan nama, deskripsi, dan status IUCN, serta menerima hingga enam foto untuk slideshow pada kartu spesies. Pastikan migrasi `20261203000000_species_management.sql` sudah dijalankan di Supabase.
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL=...

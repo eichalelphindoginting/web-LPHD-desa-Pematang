@@ -14,20 +14,38 @@ const wa = (number: string, text = "Halo, saya ingin bertanya.") => {
 
 type PublishedPhoto = { id: string; src: string; alt: string };
 type PublishedNews = { id: string; title: string; excerpt: string; body: string; publishedAt: string; coverPhotoId: string | null };
+type PublishedSpecies = { id: string; category: "flora" | "fauna"; name: string; description: string; iucnStatus: string; images: { src: string; alt: string }[]; createdAt: string };
 
-function SpeciesCards({ entries, query, completeness }: { entries: Species[]; query: string; completeness: string }) {
+const iucnLabels: Record<string, string> = { EX: "Punah", EW: "Punah di Alam Liar", CR: "Kritis", EN: "Genting", VU: "Rentan", NT: "Hampir Terancam", LC: "Risiko Rendah", DD: "Data Kurang", NE: "Belum Dievaluasi" };
+
+function ManagedSpeciesCard({ item }: { item: PublishedSpecies }) {
+  const [activeImage, setActiveImage] = useState(0);
+  const image = item.images[activeImage];
+  const moveImage = (direction: -1 | 1) => setActiveImage((current) => (current + direction + item.images.length) % item.images.length);
+  return <article className="species-card managed-species-card" key={item.id}>
+    <div className="species-image managed-species-image">
+      {image ? <img src={image.src} alt={image.alt} loading="lazy" /> : <><span>🌿</span><small>Foto belum tersedia</small></>}
+      {item.images.length > 1 && <div className="species-slide-controls"><button type="button" onClick={() => moveImage(-1)} aria-label={`Foto sebelumnya: ${item.name}`}>‹</button><span>{activeImage + 1} / {item.images.length}</span><button type="button" onClick={() => moveImage(1)} aria-label={`Foto berikutnya: ${item.name}`}>›</button></div>}
+    </div>
+    <div className="species-info managed-species-info"><span className="species-iucn-badge">IUCN {item.iucnStatus} · {iucnLabels[item.iucnStatus] ?? item.iucnStatus}</span><h3>{item.name}</h3><p>{item.description}</p></div>
+  </article>;
+}
+
+function SpeciesCards({ entries, managedEntries, query, completeness }: { entries: Species[]; managedEntries: PublishedSpecies[]; query: string; completeness: string }) {
   const filtered = entries.filter((item) => {
     const matchesQuery = `${item.local} ${item.scientific} ${item.range}`.toLowerCase().includes(query.toLowerCase());
     const complete = item.scientific !== "-" && item.range !== "-";
     return matchesQuery && (completeness === "all" || (completeness === "complete" ? complete : !complete));
   });
+  const filteredManaged = managedEntries.filter((item) => `${item.name} ${item.description} ${item.iucnStatus}`.toLowerCase().includes(query.toLowerCase()) && (completeness !== "missing"));
   return <>
     <div className="species-grid">
+      {filteredManaged.map((item) => <ManagedSpeciesCard item={item} key={item.id} />)}
       {filtered.map((item) => <article className="species-card" key={`${item.no}-${item.local}`}>
         <div className="species-image">{speciesImages[item.local] ? <Image src={speciesImages[item.local]} alt={item.local} width={640} height={420} sizes="(max-width: 760px) 80vw, 30vw" /> : <><span>🌿</span><small>Foto menyusul</small></>}</div>
         <div className="species-info"><small className="species-number">{String(item.no).padStart(2, "0")}</small><h3>{item.local}</h3><em>{item.scientific}</em><p>{item.range}</p></div>
       </article>)}
-      {filtered.length === 0 && <p className="empty-state">Belum ada data yang cocok dengan pencarian.</p>}
+      {filtered.length === 0 && filteredManaged.length === 0 && <p className="empty-state">Belum ada data yang cocok dengan pencarian.</p>}
     </div>
     <p className="data-note">Foto dan informasi yang belum tersedia ditandai sebagai placeholder atau “-”. Daftar mengikuti materi yang diberikan.</p>
   </>;
@@ -74,6 +92,7 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [siteNews, setSiteNews] = useState<PublishedNews[]>([]);
   const [sitePhotos, setSitePhotos] = useState<PublishedPhoto[]>([]);
+  const [siteSpecies, setSiteSpecies] = useState<PublishedSpecies[]>([]);
   const [newsIndex, setNewsIndex] = useState(0);
   const [selectedNews, setSelectedNews] = useState<PublishedNews | null>(null);
   const newsTrackRef = useRef<HTMLDivElement>(null);
@@ -146,6 +165,7 @@ export default function Home() {
         if (!content) return;
         setSiteNews(content.news ?? []);
         setSitePhotos(content.photos ?? []);
+        setSiteSpecies(content.species ?? []);
       })
       .catch(() => undefined);
   }, []);
@@ -275,8 +295,8 @@ export default function Home() {
 
       <section className="section biodiversity-section page-wrap" id="biodiversitas">
         <div className="section-heading"><div><span className="eyebrow">KEKAYAAN HUTAN DESA</span><h2>Kenali penghuni<br /><em>hutan Pematang.</em></h2></div><span className="heading-number">05 <i>/ 06</i></span></div>
-        <div className="biodiversity-tools"><div className="species-tabs" role="tablist" aria-label="Pilih flora atau fauna"><button className={activeSpecies === "flora" ? "species-tab active" : "species-tab"} onClick={() => { setActiveSpecies("flora"); setQuery(""); }} role="tab" aria-selected={activeSpecies === "flora"}>🌿 Flora <span>24</span></button><button className={activeSpecies === "fauna" ? "species-tab active" : "species-tab"} onClick={() => { setActiveSpecies("fauna"); setQuery(""); }} role="tab" aria-selected={activeSpecies === "fauna"}>🦜 Fauna <span>11</span></button></div><label className="search-box"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama atau persebaran..." aria-label="Cari flora atau fauna" /></label><label className="filter-box"><span>Filter data</span><select value={completeness} onChange={(e) => setCompleteness(e.target.value)} aria-label="Filter kelengkapan data"><option value="all">Semua data</option><option value="complete">Data lengkap</option><option value="missing">Data menyusul</option></select></label></div>
-        <SpeciesCards entries={species} query={query} completeness={completeness} />
+        <div className="biodiversity-tools"><div className="species-tabs" role="tablist" aria-label="Pilih flora atau fauna"><button className={activeSpecies === "flora" ? "species-tab active" : "species-tab"} onClick={() => { setActiveSpecies("flora"); setQuery(""); }} role="tab" aria-selected={activeSpecies === "flora"}>🌿 Flora <span>{flora.length + siteSpecies.filter((item) => item.category === 'flora').length}</span></button><button className={activeSpecies === "fauna" ? "species-tab active" : "species-tab"} onClick={() => { setActiveSpecies("fauna"); setQuery(""); }} role="tab" aria-selected={activeSpecies === "fauna"}>🦜 Fauna <span>{fauna.length + siteSpecies.filter((item) => item.category === 'fauna').length}</span></button></div><label className="search-box"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama atau deskripsi..." aria-label="Cari flora atau fauna" /></label><label className="filter-box"><span>Filter data</span><select value={completeness} onChange={(e) => setCompleteness(e.target.value)} aria-label="Filter kelengkapan data"><option value="all">Semua data</option><option value="complete">Data lengkap</option><option value="missing">Data menyusul</option></select></label></div>
+        <SpeciesCards entries={species} managedEntries={siteSpecies.filter((item) => item.category === activeSpecies)} query={query} completeness={completeness} />
         <p className="data-note">Foto dan informasi yang belum tersedia ditandai sebagai placeholder atau “-”. Nomor 2 flora tidak tercantum dalam materi sumber, sehingga ditandai “Data menyusul”.</p>
         <div className="ecosystem-note"><span className="ecosystem-icon">✳</span><div><span className="eyebrow">SEMUA SALING TERHUBUNG</span><p>Flora dan fauna saling mendukung dalam menjaga keseimbangan ekosistem hutan. Pohon menyediakan habitat, sumber pakan, dan pelindung lingkungan. Siamang, lutung, tupai, serta burung membantu penyebaran biji; katak mengontrol populasi serangga; dan kaki seribu menguraikan bahan organik. Sinergi ini membantu menjaga kelestarian hutan, ketersediaan air, serta stabilitas lingkungan.</p></div></div>
       </section>
