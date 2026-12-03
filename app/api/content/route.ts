@@ -9,7 +9,7 @@ export async function GET() {
       supabase.from("news").select("id,title,excerpt,body,published_at,cover_photo_id").eq("status", "published").order("published_at", { ascending: false }),
       supabase.from("photos").select("id,storage_path,alt,uploaded_at").order("uploaded_at", { ascending: false }),
       supabase.from("species").select("id,category,name,description,iucn_status,image_paths,created_at").order("created_at", { ascending: false }),
-      supabase.from("kups_products").select("id,name,price,description,image_path,created_at").order("created_at", { ascending: false }),
+      supabase.from("kups_products").select("id,name,price,description,image_path,image_paths,created_at").order("created_at", { ascending: false }),
     ]);
     if (newsError || photosError || speciesError) throw newsError ?? photosError ?? speciesError;
     const mappedPhotos = (photos ?? []).map((photo) => ({
@@ -40,6 +40,8 @@ export async function GET() {
         price: item.price,
         description: item.description,
         imageSrc: item.image_path ? supabase.storage.from("lphd-media").getPublicUrl(item.image_path).data.publicUrl : null,
+        imageSrcs: (item.image_paths?.length ? item.image_paths : item.image_path ? [item.image_path] : []).map((path: string) => supabase.storage.from("lphd-media").getPublicUrl(path).data.publicUrl),
+        imagePaths: item.image_paths?.length ? item.image_paths : item.image_path ? [item.image_path] : [],
         createdAt: item.created_at,
       })),
     }, { headers: { "Cache-Control": "no-store" } });

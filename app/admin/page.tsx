@@ -6,7 +6,7 @@ import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 type AdminPhoto = { id: string; src: string; alt: string; uploadedAt: string };
 type AdminNews = { id: string; title: string; excerpt: string; body: string; publishedAt: string; coverPhotoId: string | null };
 type AdminSpecies = { id: string; category: "flora" | "fauna"; name: string; description: string; iucnStatus: string; images: { src: string; alt: string }[]; createdAt: string };
-type AdminProduct = { id: string; name: string; price: string; description: string; imageSrc: string | null; createdAt: string };
+type AdminProduct = { id: string; name: string; price: string; description: string; imageSrc: string | null; imageSrcs: string[]; imagePaths: string[]; createdAt: string };
 
 const iucnStatuses = [
   ["EX", "Punah"], ["EW", "Punah di Alam Liar"], ["CR", "Kritis"], ["EN", "Genting"], ["VU", "Rentan"],
@@ -162,26 +162,29 @@ export default function AdminPage() {
     event.preventDefault(); setBusy(true); setError(""); setMessage("");
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
-    const file = form.get("productImage");
+    const files = form.getAll("productImages").filter((entry): entry is File => entry instanceof File && entry.size > 0);
     const uploadedPaths: string[] = [];
     let saved = false;
     try {
-      if (file instanceof File && file.size > 8 * 1024 * 1024) throw new Error("Ukuran foto produk maksimal 8 MB.");
-      let imagePath: string | null = null;
-      if (file instanceof File && file.size > 0) {
+      if (files.some((file) => file.size > 8 * 1024 * 1024)) throw new Error("Ukuran setiap foto produk maksimal 8 MB.");
+      const existingPaths = editingProduct?.imagePaths ?? [];
+      const newPaths: string[] = [];
+      for (const file of files) {
         const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
         let extension = "";
         if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) extension = "jpg";
         else if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) extension = "png";
         else if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF" && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") extension = "webp";
         if (!extension) throw new Error("Gunakan foto JPG, PNG, atau WebP yang valid.");
-        imagePath = `products/${crypto.randomUUID()}.${extension}`;
+        const imagePath = `products/${crypto.randomUUID()}.${extension}`;
         const { error: uploadError } = await createSupabaseBrowserClient().storage.from("lphd-media").upload(imagePath, file, { contentType: `image/${extension === "jpg" ? "jpeg" : extension}`, upsert: false });
         if (uploadError) throw new Error("Foto produk gagal diunggah. Pastikan Anda login sebagai admin dan migrasi Storage sudah dijalankan.");
         uploadedPaths.push(imagePath);
+        newPaths.push(imagePath);
       }
-
-      const payload = { id: editingProduct?.id, name: form.get("name"), price: form.get("price"), description: form.get("description"), imagePath };
+      const imagePaths = [...existingPaths, ...newPaths];
+      if (imagePaths.length > 6) throw new Error("Maksimal 6 foto untuk setiap produk.");
+      const payload = { id: editingProduct?.id, name: form.get("name"), price: form.get("price"), description: form.get("description"), imagePaths };
       const response = await fetch("/api/admin/products", { method: editingProduct ? "PATCH" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Produk gagal disimpan.");
@@ -252,9 +255,9 @@ export default function AdminPage() {
           <label>Nama produk<input name="name" required maxLength={120} defaultValue={editingProduct?.name ?? ""} placeholder="Contoh: Madu Trigona" /></label>
           <label>Harga<input name="price" required maxLength={80} defaultValue={editingProduct?.price ?? ""} placeholder="Contoh: Rp 100.000 atau Hubungi kami" /></label>
           <label>Deskripsi<textarea name="description" maxLength={1500} rows={4} defaultValue={editingProduct?.description ?? ""} placeholder="Jelaskan produk, ukuran, atau manfaatnya" /></label>
-          <label>Foto produk<input name="productImage" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-          {editingProduct?.imageSrc && <div className="admin-product-current-image"><img src={editingProduct.imageSrc} alt={`Foto ${editingProduct.name}`} /><span>Foto saat ini; pilih file baru jika ingin menggantinya.</span></div>}
-          <small className="admin-help">Foto JPG/PNG/WebP maksimal 8 MB. Foto baru akan menggantikan foto lama.</small>
+          <label>Foto produk (boleh pilih beberapa)<input name="productImages" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label>
+          {editingProduct?.imageSrcs.length ? <div className="admin-product-current-images">{editingProduct.imageSrcs.map((src, index) => <img key={src} src={src} alt={`Foto ${editingProduct.name} ${index + 1}`} />)}<span>{editingProduct.imageSrcs.length} foto saat ini; foto baru akan ditambahkan.</span></div> : null}
+          <small className="admin-help">Pilih hingga 6 foto per produk, maksimal 8 MB per foto. Saat mengedit, foto yang dipilih akan ditambahkan.</small>
           <div className="admin-product-form-actions"><button className="button button-dark" disabled={busy}>{busy ? "Menyimpan..." : editingProduct ? "Simpan perubahan" : "Tambah produk"}</button>{editingProduct && <button type="button" className="admin-cancel-edit" onClick={() => setEditingProduct(null)} disabled={busy}>Batal edit</button>}</div>
         </form>
       </section>
