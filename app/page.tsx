@@ -17,23 +17,23 @@ type PublishedProduct = { id: string; name: string; price: string; description: 
 
 const iucnLabels: Record<string, string> = { EX: "Punah", EW: "Punah di Alam Liar", CR: "Kritis", EN: "Genting", VU: "Rentan", NT: "Hampir Terancam", LC: "Risiko Rendah", DD: "Data Kurang", NE: "Belum Dievaluasi" };
 
-function ManagedSpeciesCard({ item }: { item: PublishedSpecies }) {
+function ManagedSpeciesCard({ item, onOpen }: { item: PublishedSpecies; onOpen: (item: PublishedSpecies) => void }) {
   const [activeImage, setActiveImage] = useState(0);
   const image = item.images[activeImage];
   const moveImage = (direction: -1 | 1) => setActiveImage((current) => (current + direction + item.images.length) % item.images.length);
-  return <article className="species-card managed-species-card" key={item.id}>
+  return <article className="species-card managed-species-card" key={item.id} role="button" tabIndex={0} onClick={() => onOpen(item)} onKeyDown={(event) => { if (event.target !== event.currentTarget) return; if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onOpen(item); } }} aria-label={`Lihat detail ${item.name}`}>
     <div className="species-image managed-species-image">
       {image ? <img src={image.src} alt={image.alt} loading="lazy" /> : <><span>🌿</span><small>Foto belum tersedia</small></>}
-      {item.images.length > 1 && <div className="species-slide-controls"><button type="button" onClick={() => moveImage(-1)} aria-label={`Foto sebelumnya: ${item.name}`}>‹</button><span>{activeImage + 1} / {item.images.length}</span><button type="button" onClick={() => moveImage(1)} aria-label={`Foto berikutnya: ${item.name}`}>›</button></div>}
+      {item.images.length > 1 && <div className="species-slide-controls"><button type="button" onClick={(event) => { event.stopPropagation(); moveImage(-1); }} aria-label={`Foto sebelumnya: ${item.name}`}>‹</button><span>{activeImage + 1}/{item.images.length}</span><button type="button" onClick={(event) => { event.stopPropagation(); moveImage(1); }} aria-label={`Foto berikutnya: ${item.name}`}>›</button></div>}
     </div>
-    <div className="species-info managed-species-info"><span className="species-iucn-badge">IUCN {item.iucnStatus} · {iucnLabels[item.iucnStatus] ?? item.iucnStatus}</span><h3>{item.name}</h3><p>{item.description}</p></div>
+    <div className="species-info managed-species-info"><span className="species-iucn-badge">IUCN {item.iucnStatus} · {iucnLabels[item.iucnStatus] ?? item.iucnStatus}</span><h3>{item.name}</h3>{item.description && <p>{item.description}</p>}<span className="species-open-hint">Lihat detail ↗</span></div>
   </article>;
 }
 
-function SpeciesCards({ entries, query }: { entries: PublishedSpecies[]; query: string }) {
+function SpeciesCards({ entries, query, onOpen }: { entries: PublishedSpecies[]; query: string; onOpen: (item: PublishedSpecies) => void }) {
   const filtered = entries.filter((item) => `${item.name} ${item.description} ${item.iucnStatus}`.toLowerCase().includes(query.toLowerCase()));
   if (filtered.length === 0) return <div className="species-managed-empty"><span>🌿</span><h3>{query ? "Data tidak ditemukan" : "Belum ada data flora/fauna"}</h3><p>{query ? "Coba kata kunci lainnya." : "Data spesies yang ditambahkan melalui halaman admin akan tampil di sini."}</p>{!query && <a className="button button-dark" href="/admin">Kelola data spesies <span>↗</span></a>}</div>;
-  return <div className="species-grid">{filtered.map((item) => <ManagedSpeciesCard item={item} key={item.id} />)}</div>;
+  return <div className="species-grid">{filtered.map((item) => <ManagedSpeciesCard item={item} key={item.id} onOpen={onOpen} />)}</div>;
 }
 
 function ProductCard({ product, index, onOrder }: { product: PublishedProduct; index: number; onOrder: (name: string) => string }) {
@@ -94,6 +94,8 @@ export default function Home() {
   const [siteProducts, setSiteProducts] = useState<PublishedProduct[]>([]);
   const [newsIndex, setNewsIndex] = useState(0);
   const [selectedNews, setSelectedNews] = useState<PublishedNews | null>(null);
+  const [selectedSpecies, setSelectedSpecies] = useState<PublishedSpecies | null>(null);
+  const [speciesDetailImage, setSpeciesDetailImage] = useState(0);
   const newsTrackRef = useRef<HTMLDivElement>(null);
   const newsCardRefs = useRef<(HTMLElement | null)[]>([]);
   const newsDialogRef = useRef<HTMLDivElement>(null);
@@ -142,10 +144,10 @@ export default function Home() {
   }, [newsIndex, siteNews.length]);
 
   useEffect(() => {
-    if (!selectedNews) return;
+    if (!selectedNews && !selectedSpecies) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") setSelectedNews(null); };
+    const closeOnEscape = (event: KeyboardEvent) => { if (event.key === "Escape") { setSelectedNews(null); setSelectedSpecies(null); } };
     window.addEventListener("keydown", closeOnEscape);
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches && newsDialogRef.current) {
       gsap.fromTo(newsDialogRef.current, { autoAlpha: 0, y: 24, scale: 0.97 }, { autoAlpha: 1, y: 0, scale: 1, duration: 0.38, ease: "power3.out" });
@@ -154,7 +156,7 @@ export default function Home() {
       document.body.style.overflow = previousOverflow;
       window.removeEventListener("keydown", closeOnEscape);
     };
-  }, [selectedNews]);
+  }, [selectedNews, selectedSpecies]);
 
   useEffect(() => {
     fetch("/api/content", { cache: "no-store" })
@@ -301,7 +303,7 @@ export default function Home() {
       <section className="section biodiversity-section page-wrap" id="biodiversitas">
         <div className="section-heading"><div><span className="eyebrow">KEKAYAAN HUTAN DESA</span><h2>Kenali penghuni<br /><em>hutan Pematang.</em></h2></div><span className="heading-number">05 <i>/ 06</i></span></div>
         <div className="biodiversity-tools"><div className="species-tabs" role="tablist" aria-label="Pilih flora atau fauna"><button className={activeSpecies === "flora" ? "species-tab active" : "species-tab"} onClick={() => { setActiveSpecies("flora"); setQuery(""); }} role="tab" aria-selected={activeSpecies === "flora"}>Flora <span>{siteSpecies.filter((item) => item.category === "flora").length}</span></button><button className={activeSpecies === "fauna" ? "species-tab active" : "species-tab"} onClick={() => { setActiveSpecies("fauna"); setQuery(""); }} role="tab" aria-selected={activeSpecies === "fauna"}>Fauna <span>{siteSpecies.filter((item) => item.category === "fauna").length}</span></button></div><label className="search-box"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Cari nama atau deskripsi..." aria-label="Cari flora atau fauna" /></label></div>
-        <SpeciesCards entries={siteSpecies.filter((item) => item.category === activeSpecies)} query={query} />
+        <SpeciesCards entries={siteSpecies.filter((item) => item.category === activeSpecies)} query={query} onOpen={(item) => { setSelectedSpecies(item); setSpeciesDetailImage(0); }} />
         <div className="ecosystem-note"><span className="ecosystem-icon">✳</span><div><span className="eyebrow">SEMUA SALING TERHUBUNG</span><p>Flora dan fauna saling mendukung dalam menjaga keseimbangan ekosistem hutan. Pohon menyediakan habitat, sumber pakan, dan pelindung lingkungan. Siamang, lutung, tupai, serta burung membantu penyebaran biji; katak mengontrol populasi serangga; dan kaki seribu menguraikan bahan organik. Sinergi ini membantu menjaga kelestarian hutan, ketersediaan air, serta stabilitas lingkungan.</p></div></div>
       </section>
 
@@ -313,6 +315,11 @@ export default function Home() {
         </div><div className="contact-map"><iframe title="Peta Desa Pematang, Kalianda, Lampung Selatan" loading="lazy" src="https://maps.google.com/maps?q=Desa%20Pematang%2C%20Kalianda%2C%20Lampung%20Selatan&t=&z=11&ie=UTF8&iwloc=&output=embed" /><a href="https://maps.google.com/?q=Desa+Pematang,+Kalianda,+Lampung+Selatan" target="_blank" rel="noreferrer">Lihat lokasi di Google Maps ↗</a></div>
       </div></section>
     </main>
+    {selectedSpecies && <div className="news-dialog-backdrop" role="presentation" onClick={() => setSelectedSpecies(null)}><div className="news-dialog species-dialog" role="dialog" aria-modal="true" aria-labelledby="species-dialog-title" ref={newsDialogRef} onClick={(event) => event.stopPropagation()}>
+      <button className="news-dialog-close" type="button" onClick={() => setSelectedSpecies(null)} aria-label="Tutup detail spesies">Tutup ×</button>
+      {selectedSpecies.images.length > 0 && <div className="species-dialog-image-wrap"><img src={selectedSpecies.images[speciesDetailImage]?.src ?? selectedSpecies.images[0].src} alt={selectedSpecies.images[speciesDetailImage]?.alt ?? selectedSpecies.name} />{selectedSpecies.images.length > 1 && <div className="species-dialog-controls"><button type="button" onClick={() => setSpeciesDetailImage((index) => (index + selectedSpecies.images.length - 1) % selectedSpecies.images.length)} aria-label="Foto sebelumnya">‹</button><span>{speciesDetailImage + 1} / {selectedSpecies.images.length}</span><button type="button" onClick={() => setSpeciesDetailImage((index) => (index + 1) % selectedSpecies.images.length)} aria-label="Foto berikutnya">›</button></div>}</div>}
+      <div className="news-dialog-content species-dialog-content"><span className="species-iucn-badge">IUCN {selectedSpecies.iucnStatus} · {iucnLabels[selectedSpecies.iucnStatus] ?? selectedSpecies.iucnStatus}</span><h2 id="species-dialog-title">{selectedSpecies.name}</h2><div className="news-dialog-body">{selectedSpecies.description || "Belum ada deskripsi untuk spesies ini."}</div></div>
+    </div></div>}
     {selectedNews && <div className="news-dialog-backdrop" role="presentation" onClick={() => setSelectedNews(null)}><div className="news-dialog" role="dialog" aria-modal="true" aria-labelledby="news-dialog-title" ref={newsDialogRef} onClick={(event) => event.stopPropagation()}>
       <button className="news-dialog-close" type="button" onClick={() => setSelectedNews(null)} aria-label="Tutup berita">Tutup ×</button>
       {(() => {
