@@ -13,7 +13,7 @@ Buka `http://localhost:3000` di browser.
 
 ## Mengubah konten
 
-- Data flora/fauna yang sudah ada mengikuti materi awal di `data/biodiversity.ts`; entri flora/fauna baru ditambahkan dari halaman `/admin` dan disimpan di Supabase.
+- Data flora/fauna yang ditampilkan di website dikelola melalui tab **Flora** dan **Fauna** pada halaman `/admin`, lalu disimpan di Supabase. Berita dikelola terpisah pada tab **Berita**.
 - Placeholder bertanda `[ISI NANTI]` perlu dilengkapi pengelola.
 - Foto struktur LPHD, flora, fauna, dan air terjun diletakkan di `public/images` dan `public/media`.
 

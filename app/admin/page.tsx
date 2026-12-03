@@ -13,6 +13,7 @@ const iucnStatuses = [
 ] as const;
 
 export default function AdminPage() {
+  const [activeTab, setActiveTab] = useState<"news" | "flora" | "fauna">("news");
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null);
   const [configured, setConfigured] = useState(true);
   const [email, setEmail] = useState("");
@@ -23,6 +24,7 @@ export default function AdminPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const visibleSpecies = activeTab === "news" ? [] : species.filter((item) => item.category === activeTab);
 
   async function loadContent() {
     const response = await fetch("/api/content", { cache: "no-store" });
@@ -168,35 +170,45 @@ export default function AdminPage() {
   return <main className="admin-shell"><div className="admin-dashboard">
     <header className="admin-topbar"><a className="admin-back" href="/">← Lihat situs</a><div><span className="eyebrow">LPHD DESA PEMATANG</span><h1>Ruang admin</h1></div><button className="admin-logout" onClick={logout}>Keluar ↗</button></header>
     {message && <div className="admin-alert success">{message}</div>}{error && <div className="admin-alert error">{error}</div>}
-    <div className="admin-content-grid"><section className="admin-panel"><span className="eyebrow">PUBLIKASI BARU</span><h2>Tulis berita</h2><p className="admin-panel-copy">Unggah foto langsung saat menulis berita, atau pilih sampul yang sudah pernah diunggah.</p><form className="admin-form admin-news-form" onSubmit={publishNews}>
-      <label>Judul berita<input name="title" required maxLength={120} placeholder="Contoh: Kegiatan penanaman pohon" /></label>
-      <label>Ringkasan<textarea name="excerpt" required maxLength={300} rows={3} placeholder="Ringkasan singkat yang tampil di kartu berita" /></label>
-      <label>Isi berita<textarea name="body" required maxLength={12000} rows={8} placeholder="Tulis isi berita…" /></label>
-      <label>Unggah foto sampul<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
-      <label>Deskripsi foto<input name="photoAlt" maxLength={180} placeholder="Contoh: Warga menanam bibit pohon di hutan desa" /></label>
-      {photos.length > 0 && <label>Atau pilih foto sebelumnya<select name="coverPhotoId" defaultValue=""><option value="">Gunakan foto yang diunggah di atas / tanpa sampul</option>{photos.map((photo) => <option key={photo.id} value={photo.id}>{photo.alt}</option>)}</select></label>}
-      <small className="admin-help">Foto JPG, PNG, atau WebP maksimal 8 MB.</small>
-      <button className="button button-dark" disabled={busy}>{busy ? "Menyimpan berita…" : "Terbitkan berita"} <span>↗</span></button>
-    </form></section><section className="admin-panel"><span className="eyebrow">SUDAH DITERBITKAN</span><h2>Daftar berita <small>({news.length})</small></h2>{news.length ? <div className="admin-news-list">{news.map((item) => {
-      const cover = photos.find((photo) => photo.id === item.coverPhotoId);
-      return <article className="admin-news-item" key={item.id}>{cover && <img src={cover.src} alt={cover.alt} width={120} height={90} />}<div><h3>{item.title}</h3><p>{item.excerpt}</p><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { dateStyle: "long" })}</small></div><button onClick={() => deleteNews(item.id)} disabled={busy} aria-label={`Hapus ${item.title}`}>Hapus</button></article>;
-    })}</div> : <p className="admin-empty">Belum ada berita. Berita yang diterbitkan akan tampil di beranda.</p>}</section></div>
-    <div className="admin-content-grid admin-species-grid"><section className="admin-panel"><span className="eyebrow">KEANEKARAGAMAN HAYATI</span><h2>Tambah flora atau fauna</h2><p className="admin-panel-copy">Isi status konservasi IUCN dan unggah hingga 6 foto. Foto akan tampil sebagai slide pada kartu spesies.</p>
-      <form className="admin-form" onSubmit={publishSpecies}>
-        <label>Kategori<select name="category" defaultValue="flora" required><option value="flora">Flora</option><option value="fauna">Fauna</option></select></label>
-        <label>Nama spesies<input name="name" required maxLength={120} placeholder="Contoh: Anggrek hutan" /></label>
-        <label>Deskripsi<textarea name="description" required maxLength={3000} rows={5} placeholder="Ciri-ciri, habitat, dan informasi spesies" /></label>
-        <label>Status IUCN<select name="iucnStatus" defaultValue="" required><option value="" disabled>Pilih status IUCN</option>{iucnStatuses.map(([code, label]) => <option key={code} value={code}>{code} — {label}</option>)}</select></label>
-        <label>Foto spesies (boleh pilih beberapa)<input name="speciesImages" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label>
-        <small className="admin-help">Maksimal 6 foto, JPG/PNG/WebP, setiap foto maksimal 8 MB.</small>
-        <button className="button button-dark" disabled={busy}>{busy ? "Menyimpan spesies…" : "Tambah ke website"}</button>
-      </form>
-    </section><section className="admin-panel"><span className="eyebrow">DATA YANG DIKELOLA ADMIN</span><h2>Flora & fauna <small>({species.length})</small></h2>
-      {species.length ? <div className="admin-species-list">{species.map((item) => <article className="admin-species-item" key={item.id}>
-        {item.images.length > 0 && <div className="admin-species-thumbs">{item.images.slice(0, 4).map((image, index) => <img src={image.src} alt={image.alt} key={`${image.src}-${index}`} />)}{item.images.length > 4 && <span>+{item.images.length - 4}</span>}</div>}
-        <div className="admin-species-copy"><small>{item.category === "flora" ? "FLORA" : "FAUNA"} · IUCN {item.iucnStatus}</small><h3>{item.name}</h3><p>{item.description}</p><small>{item.images.length} foto · {item.images.length > 1 ? "akan dibuat slide" : "foto"}</small></div>
-        <button type="button" onClick={() => deleteSpecies(item.id)} disabled={busy} aria-label={`Hapus ${item.name}`}>Hapus</button>
-      </article>)}</div> : <p className="admin-empty">Belum ada data tambahan dari admin. Entri yang ditambahkan akan tampil di bagian flora dan fauna beranda.</p>}
-    </section></div>
+    <div className="admin-tabs" role="tablist" aria-label="Pilih pengelolaan konten">
+      <button type="button" role="tab" aria-selected={activeTab === "news"} className={activeTab === "news" ? "active" : ""} onClick={() => { setActiveTab("news"); setError(""); setMessage(""); }}>Berita <span>{news.length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "flora"} className={activeTab === "flora" ? "active" : ""} onClick={() => { setActiveTab("flora"); setError(""); setMessage(""); }}>Flora <span>{species.filter((item) => item.category === "flora").length}</span></button>
+      <button type="button" role="tab" aria-selected={activeTab === "fauna"} className={activeTab === "fauna" ? "active" : ""} onClick={() => { setActiveTab("fauna"); setError(""); setMessage(""); }}>Fauna <span>{species.filter((item) => item.category === "fauna").length}</span></button>
+    </div>
+    {activeTab === "news" ? <div className="admin-content-grid">
+      <section className="admin-panel"><span className="eyebrow">PUBLIKASI BARU</span><h2>Tulis berita</h2><p className="admin-panel-copy">Kelola artikel berita yang ditampilkan pada bagian Berita di beranda.</p><form className="admin-form admin-news-form" onSubmit={publishNews}>
+        <label>Judul berita<input name="title" required maxLength={120} placeholder="Contoh: Kegiatan penanaman pohon" /></label>
+        <label>Ringkasan<textarea name="excerpt" required maxLength={300} rows={3} placeholder="Ringkasan singkat berita" /></label>
+        <label>Isi berita<textarea name="body" required maxLength={12000} rows={8} placeholder="Tulis isi berita..." /></label>
+        <label>Unggah foto sampul<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+        <label>Deskripsi foto<input name="photoAlt" maxLength={180} placeholder="Deskripsi foto" /></label>
+        {photos.length > 0 && <label>Atau pilih foto sebelumnya<select name="coverPhotoId" defaultValue=""><option value="">Gunakan foto yang diunggah di atas / tanpa sampul</option>{photos.map((photo) => <option key={photo.id} value={photo.id}>{photo.alt}</option>)}</select></label>}
+        <small className="admin-help">Foto JPG, PNG, atau WebP maksimal 8 MB.</small>
+        <button className="button button-dark" disabled={busy}>{busy ? "Menyimpan berita..." : "Terbitkan berita"}</button>
+      </form></section>
+      <section className="admin-panel"><span className="eyebrow">PUBLIKASI</span><h2>Daftar berita <small>({news.length})</small></h2>{news.length ? <div className="admin-news-list">{news.map((item) => {
+        const cover = photos.find((photo) => photo.id === item.coverPhotoId);
+        return <article className="admin-news-item" key={item.id}>{cover && <img src={cover.src} alt={cover.alt} width={120} height={90} />}<div><h3>{item.title}</h3><p>{item.excerpt}</p><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { dateStyle: "long" })}</small></div><button onClick={() => deleteNews(item.id)} disabled={busy} aria-label={`Hapus ${item.title}`}>Hapus</button></article>;
+      })}</div> : <p className="admin-empty">Belum ada berita. Berita yang diterbitkan akan tampil di beranda.</p>}</section>
+    </div> : <div className="admin-content-grid admin-species-grid">
+      <section className="admin-panel"><span className="eyebrow">KEANEKARAGAMAN HAYATI</span><h2>Tambah {activeTab === "flora" ? "flora" : "fauna"}</h2><p className="admin-panel-copy">Data yang ditambahkan di sini akan tampil pada halaman {activeTab === "flora" ? "Flora" : "Fauna"}. Isi status IUCN dan unggah hingga 6 foto untuk slideshow.</p>
+        <form className="admin-form" onSubmit={publishSpecies} key={activeTab}>
+          <input type="hidden" name="category" value={activeTab} />
+          <label>Nama spesies<input name="name" required maxLength={120} placeholder={activeTab === "flora" ? "Contoh: Anggrek hutan" : "Contoh: Rangkong badak"} /></label>
+          <label>Deskripsi<textarea name="description" required maxLength={3000} rows={5} placeholder="Ciri-ciri, habitat, dan informasi spesies" /></label>
+          <label>Status IUCN<select name="iucnStatus" defaultValue="" required><option value="" disabled>Pilih status IUCN</option>{iucnStatuses.map(([code, label]) => <option key={code} value={code}>{code} — {label}</option>)}</select></label>
+          <label>Foto {activeTab === "flora" ? "flora" : "fauna"} (boleh pilih beberapa)<input name="speciesImages" type="file" accept="image/jpeg,image/png,image/webp" multiple /></label>
+          <small className="admin-help">Maksimal 6 foto, JPG/PNG/WebP, setiap foto maksimal 8 MB.</small>
+          <button className="button button-dark" disabled={busy}>{busy ? "Menyimpan..." : `Tambah ${activeTab === "flora" ? "flora" : "fauna"}`}</button>
+        </form>
+      </section>
+      <section className="admin-panel"><span className="eyebrow">DATA DARI ADMIN</span><h2>Daftar {activeTab === "flora" ? "flora" : "fauna"} <small>({visibleSpecies.length})</small></h2>
+        {visibleSpecies.length ? <div className="admin-species-list">{visibleSpecies.map((item) => <article className="admin-species-item" key={item.id}>
+          {item.images.length > 0 && <div className="admin-species-thumbs">{item.images.slice(0, 4).map((image, index) => <img src={image.src} alt={image.alt} key={`${image.src}-${index}`} />)}{item.images.length > 4 && <span>+{item.images.length - 4}</span>}</div>}
+          <div className="admin-species-copy"><small>IUCN {item.iucnStatus}</small><h3>{item.name}</h3><p>{item.description}</p><small>{item.images.length} foto {item.images.length > 1 ? "· slideshow" : ""}</small></div>
+          <button type="button" onClick={() => deleteSpecies(item.id)} disabled={busy} aria-label={`Hapus ${item.name}`}>Hapus</button>
+        </article>)}</div> : <p className="admin-empty">Belum ada data {activeTab === "flora" ? "flora" : "fauna"}. Tambahkan melalui formulir ini.</p>}
+      </section>
+    </div>}
   </div></main>;
 }
