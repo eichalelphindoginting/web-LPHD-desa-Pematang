@@ -229,11 +229,10 @@ export default function Home() {
     newsCardRefs.current.slice(0, siteNews.length * 3).forEach((card, index) => {
       if (!card || index === newsIndex) return;
       const distance = index - newsIndex;
-      const side = distance < 0 ? -1 : 1;
       const steps = Math.abs(distance);
       const visibleSteps = Math.min(steps, 3);
       gsap.set(card, { transformPerspective: 1400 });
-      gsap.to(card, { rotationY: side < 0 ? 34 : -34, rotationZ: side * Math.min(visibleSteps * 1.3, 4), z: -70 - visibleSteps * 45, x: side * visibleSteps * 16, y: visibleSteps * 7, scale: Math.max(0.76, 1 - visibleSteps * 0.09), autoAlpha: visibleSteps <= 2 ? 0.82 : 0, duration: 0.72, ease: "power3.out", overwrite: true });
+      gsap.to(card, { rotationY: 0, rotationZ: 0, z: -55 - visibleSteps * 38, x: 0, y: visibleSteps * 15, scale: Math.max(0.78, 1 - visibleSteps * 0.08), autoAlpha: visibleSteps <= 2 ? 0.82 : 0, duration: 0.78, ease: "power3.inOut", overwrite: true });
     });
     gsap.to(activeCard, { rotationY: 0, rotationZ: 0, z: 0, x: 0, y: 0, scale: 1, autoAlpha: 1, duration: 0.62, ease: "power3.out", overwrite: true });
   }, [newsIndex, siteNews.length]);
