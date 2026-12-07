@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { FormEvent, MouseEvent as ReactMouseEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { gsap } from "gsap";
 
@@ -102,8 +102,6 @@ export default function Home() {
   const newsTrackRef = useRef<HTMLDivElement>(null);
   const newsCardRefs = useRef<(HTMLElement | null)[]>([]);
   const newsDialogRef = useRef<HTMLDivElement>(null);
-  const newsDragRef = useRef<{ pointerId: number; startX: number; startScrollLeft: number; moved: boolean } | null>(null);
-  const suppressNewsClickRef = useRef(false);
   const newsScrollTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -145,39 +143,7 @@ export default function Home() {
     }
   };
 
-  const beginNewsDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType !== "mouse" || event.button !== 0) return;
-    const track = event.currentTarget;
-    if (newsScrollTimeoutRef.current !== null) window.clearTimeout(newsScrollTimeoutRef.current);
-    newsScrollTimeoutRef.current = null;
-    newsDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: track.scrollLeft, moved: false };
-    suppressNewsClickRef.current = false;
-    track.classList.add("is-dragging");
-    track.setPointerCapture(event.pointerId);
-  };
-
-  const moveNewsDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = newsDragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    const distance = event.clientX - drag.startX;
-    if (Math.abs(distance) > 5) drag.moved = true;
-    if (drag.moved) {
-      event.preventDefault();
-      event.currentTarget.scrollLeft = drag.startScrollLeft - distance;
-    }
-  };
-
-  const endNewsDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = newsDragRef.current;
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    suppressNewsClickRef.current = drag.moved;
-    newsDragRef.current = null;
-    event.currentTarget.classList.remove("is-dragging");
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-  };
-
   const handleNewsScroll = () => {
-    if (newsDragRef.current) return;
     if (newsScrollTimeoutRef.current !== null) window.clearTimeout(newsScrollTimeoutRef.current);
     newsScrollTimeoutRef.current = window.setTimeout(() => {
       newsScrollTimeoutRef.current = null;
@@ -185,15 +151,21 @@ export default function Home() {
     }, 140);
   };
 
-  const suppressDraggedNewsClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (!suppressNewsClickRef.current) return;
+  const handleNewsCardClick = (event: ReactMouseEvent<HTMLElement>, item: PublishedNews, index: number) => {
+    if (index === newsIndex) {
+      setSelectedNews(item);
+      return;
+    }
     event.preventDefault();
-    event.stopPropagation();
-    suppressNewsClickRef.current = false;
+    const track = newsTrackRef.current;
+    const card = newsCardRefs.current[index];
+    if (!track || !card) return;
+    const trackBounds = track.getBoundingClientRect();
+    const cardBounds = card.getBoundingClientRect();
+    track.scrollTo({ left: track.scrollLeft + cardBounds.left + cardBounds.width / 2 - (trackBounds.left + trackBounds.width / 2), behavior: "smooth" });
   };
 
   const updateNewsIndex = () => {
-    if (newsDragRef.current) return;
     const track = newsTrackRef.current;
     if (!track || !newsCardRefs.current.length) return;
     const center = track.getBoundingClientRect().left + track.clientWidth / 2;
@@ -354,12 +326,12 @@ export default function Home() {
 
       <section className="news-section" id="berita"><div className="page-wrap section">
         <div className="section-heading"><div><span className="eyebrow">KABAR DARI DESA</span><h2>Berita dan<br /><em>cerita Pematang.</em></h2></div><span className="heading-number">02 <i>/ 06</i></span></div>
-        {siteNews.length ? <><div className="news-carousel-controls"><span>{String(((newsIndex % siteNews.length) + siteNews.length) % siteNews.length + 1).padStart(2, "0")} / {String(siteNews.length).padStart(2, "0")} · Geser atau seret untuk melihat berita lainnya</span><div><button type="button" onClick={() => scrollNews(-1)} aria-label="Berita sebelumnya">←</button><button type="button" onClick={() => scrollNews(1)} aria-label="Berita berikutnya">→</button></div></div><div className="public-news-grid" ref={newsTrackRef} onScroll={handleNewsScroll} onPointerDown={beginNewsDrag} onPointerMove={moveNewsDrag} onPointerUp={endNewsDrag} onPointerCancel={endNewsDrag} onClickCapture={suppressDraggedNewsClick}>{[0, 1, 2].flatMap((cycle) => siteNews.map((item, itemIndex) => {
+        {siteNews.length ? <><div className="news-carousel-controls"><span>{String(((newsIndex % siteNews.length) + siteNews.length) % siteNews.length + 1).padStart(2, "0")} / {String(siteNews.length).padStart(2, "0")} · Geser dengan sentuh atau klik kartu samping</span><div><button type="button" onClick={() => scrollNews(-1)} aria-label="Berita sebelumnya">←</button><button type="button" onClick={() => scrollNews(1)} aria-label="Berita berikutnya">→</button></div></div><div className="public-news-grid" ref={newsTrackRef} onScroll={handleNewsScroll} >{[0, 1, 2].flatMap((cycle) => siteNews.map((item, itemIndex) => {
           const cover = sitePhotos.find((photo) => photo.id === item.coverPhotoId);
           const index = cycle * siteNews.length + itemIndex;
-          return <article className="public-news-card" key={`${cycle}-${item.id}`} ref={(node) => { newsCardRefs.current[index] = node; }}>
-            <button className="public-news-cover" type="button" onClick={() => setSelectedNews(item)} aria-label={`Buka berita: ${item.title}`}>{cover ? <img src={cover.src} alt={cover.alt} loading="lazy" /> : <span>🌿</span>}</button>
-            <div className="public-news-copy"><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</small><h3><button type="button" onClick={() => setSelectedNews(item)}>{item.title}</button></h3><p>{item.excerpt}</p><button className="public-news-read" type="button" onClick={() => setSelectedNews(item)}>Baca berita lengkap <span>↗</span></button></div>
+          return <article className="public-news-card" key={`${cycle}-${item.id}`} ref={(node) => { newsCardRefs.current[index] = node; }} onClick={(event) => handleNewsCardClick(event, item, index)}>
+            <button className="public-news-cover" type="button" aria-label={`Buka berita: ${item.title}`}>{cover ? <img src={cover.src} alt={cover.alt} loading="lazy" /> : <span>🌿</span>}</button>
+            <div className="public-news-copy"><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</small><h3><button type="button">{item.title}</button></h3><p>{item.excerpt}</p><button className="public-news-read" type="button">Baca berita lengkap <span>↗</span></button></div>
           </article>;
         }))}</div></> : <div className="news-empty"><span>✳</span><p>Belum ada berita yang diterbitkan. Kabar kegiatan LPHD akan tampil di sini.</p></div>}
       </div></section>
