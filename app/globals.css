@@ -93,3 +93,10 @@
 @media(max-width:760px){.damar-story-with-photo{grid-template-columns:1fr;gap:18px}.damar-story-panel{min-height:330px;padding:23px}.damar-story-with-photo .agro-graphic{height:300px}}
 .site-header .brand-mark,.brand-footer .brand-mark{background:transparent;backdrop-filter:none}.about-seal{background:transparent}
 :root{--font-body:var(--font-inter),Arial,Helvetica,sans-serif}
+.site-header .brand strong{font-size:21px}
+.site-header .brand small{font-size:10px}
+.site-header .main-nav{gap:clamp(16px,2vw,28px);font-size:14px}
+.site-header .nav-contact,.site-header .main-nav.is-open .nav-contact{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:13px 22px;border:0;border-radius:999px;background:#fff;color:#88734d;box-shadow:0 5px 18px #071b1230;backdrop-filter:none;font-size:14px;font-weight:700;white-space:nowrap;transition:transform .2s ease,box-shadow .2s ease,background .2s ease}
+.site-header .nav-contact:hover{transform:translateY(-2px);background:#fffefa;box-shadow:0 8px 24px #071b1240}
+.site-header .nav-contact span{margin:0;color:#88734d}
+@media(max-width:760px){.site-header .brand strong{font-size:19px}.site-header .brand small{font-size:9px}.site-header .main-nav{font-size:15px}.site-header .nav-contact,.site-header .main-nav.is-open .nav-contact{width:100%;margin-top:12px;padding:13px 18px;font-size:14px}}
