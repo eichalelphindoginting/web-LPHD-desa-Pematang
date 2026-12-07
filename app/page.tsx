@@ -131,16 +131,27 @@ export default function Home() {
     return () => { timeline.kill(); };
   }, [heroSlide]);
 
+  const centerNewsCard = (index: number) => {
+    const track = newsTrackRef.current;
+    const card = newsCardRefs.current[index];
+    if (!track || !card) return;
+    const trackBounds = track.getBoundingClientRect();
+    const cardBounds = card.getBoundingClientRect();
+    const targetScroll = track.scrollLeft + cardBounds.left + cardBounds.width / 2 - (trackBounds.left + trackBounds.width / 2);
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      track.scrollLeft = targetScroll;
+      return;
+    }
+    track.classList.add("is-animating");
+    gsap.to(track, { scrollLeft: targetScroll, duration: 0.78, ease: "power2.inOut", overwrite: true, onComplete: () => {
+      track.classList.remove("is-animating");
+      handleNewsScroll();
+    } });
+  };
+
   const scrollNews = (direction: -1 | 1) => {
     if (!siteNews.length) return;
-    const nextIndex = newsIndex + direction;
-    const track = newsTrackRef.current;
-    const card = newsCardRefs.current[nextIndex];
-    if (track && card) {
-      const trackBounds = track.getBoundingClientRect();
-      const cardBounds = card.getBoundingClientRect();
-      track.scrollTo({ left: track.scrollLeft + cardBounds.left + cardBounds.width / 2 - (trackBounds.left + trackBounds.width / 2), behavior: "smooth" });
-    }
+    centerNewsCard(newsIndex + direction);
   };
 
   const handleNewsScroll = () => {
@@ -157,12 +168,7 @@ export default function Home() {
       return;
     }
     event.preventDefault();
-    const track = newsTrackRef.current;
-    const card = newsCardRefs.current[index];
-    if (!track || !card) return;
-    const trackBounds = track.getBoundingClientRect();
-    const cardBounds = card.getBoundingClientRect();
-    track.scrollTo({ left: track.scrollLeft + cardBounds.left + cardBounds.width / 2 - (trackBounds.left + trackBounds.width / 2), behavior: "smooth" });
+    centerNewsCard(index);
   };
 
   const updateNewsIndex = () => {
@@ -200,13 +206,10 @@ export default function Home() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     newsCardRefs.current.slice(0, siteNews.length * 3).forEach((card, index) => {
       if (!card || index === newsIndex) return;
-      const distance = index - newsIndex;
-      const steps = Math.abs(distance);
-      const visibleSteps = Math.min(steps, 3);
-      gsap.set(card, { transformPerspective: 1400 });
-      gsap.to(card, { rotationY: 0, rotationZ: 0, z: -55 - visibleSteps * 38, x: 0, y: visibleSteps * 15, scale: Math.max(0.78, 1 - visibleSteps * 0.08), autoAlpha: visibleSteps <= 2 ? 0.82 : 0, duration: 0.78, ease: "power3.inOut", overwrite: true });
+      const distance = Math.abs(index - newsIndex);
+      gsap.to(card, { scale: distance === 1 ? 0.97 : 0.94, autoAlpha: distance <= 2 ? 0.84 : 0, duration: 0.45, ease: "power2.out", overwrite: true });
     });
-    gsap.to(activeCard, { rotationY: 0, rotationZ: 0, z: 0, x: 0, y: 0, scale: 1, autoAlpha: 1, duration: 0.62, ease: "power3.out", overwrite: true });
+    gsap.to(activeCard, { scale: 1, autoAlpha: 1, duration: 0.45, ease: "power2.out", overwrite: true });
   }, [newsIndex, siteNews.length]);
 
   useEffect(() => () => {
