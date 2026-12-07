@@ -17,9 +17,9 @@ type PublishedProduct = { id: string; name: string; price: string; description: 
 
 const iucnLabels: Record<string, string> = { EX: "Punah", EW: "Punah di Alam Liar", CR: "Kritis", EN: "Genting", VU: "Rentan", NT: "Hampir Terancam", LC: "Risiko Rendah", DD: "Data Kurang", NE: "Belum Dievaluasi" };
 const heroSlides = [
-  { src: "/images/background-beranda.png", alt: "Hutan Desa Pematang" },
-  { src: "/media/air-terjun/IMG-20261127-WA0201.jpg", alt: "Air Terjun Cecakhah Way Pekhos" },
-  { src: "/media/air-terjun/IMG-20261127-WA0202.jpg", alt: "Alam dan aliran air di kawasan hutan Desa Pematang" },
+  { src: "/images/hero/dscn4066.jpg", alt: "Dokumentasi alam dan lebah madu Desa Pematang" },
+  { src: "/images/hero/dscn4109.jpg", alt: "Suasana hutan Desa Pematang" },
+  { src: "/images/hero/dscn4168.jpg", alt: "Dokumentasi kawasan dan kegiatan Desa Pematang" },
 ];
 
 function ManagedSpeciesCard({ item, onOpen }: { item: PublishedSpecies; onOpen: (item: PublishedSpecies) => void }) {
@@ -322,7 +322,7 @@ export default function Home() {
         </div> : <div className="kups-content" role="tabpanel">
           <div className="kups-intro"><div><span className="eyebrow">BUDIDAYA LEBAH TRIGONA · SEJAK 2023</span><h3>KUPS Damar<br /><em>Bujung</em></h3></div><p>KUPS Damar Bujung membudidayakan lebah Trigona di lahan pribadi di bawah naungan LPHD Pematang. Lokasi dipilih untuk menjaga keamanan dan menyediakan sumber nektar yang lebih memadai.</p></div>
           <div className="damar-story damar-story-with-photo">
-            <div className="damar-story-panel"><Image className="damar-story-background" src="/media/kups/damar-bujung.jpg" alt="" fill sizes="(max-width: 760px) 100vw, 50vw" /><div className="damar-story-overlay" /><div className="damar-story-copy"><span className="eyebrow">TUMBUH BERSAMA ALAM</span><h3>Satu lahan,<br />banyak kehidupan.</h3><p>KUPS Damar Bujung dibentuk pada 2023, berawal dari ketertarikan pada budidaya lebah Trigona. Sistem agrosilvopastura memadukan tanaman berkayu, pertanian, dan peternakan.</p><div className="contact-links"><a href={wa("082181711009", "Halo, saya ingin bertanya tentang produk KUPS Damar Bujung.")} className="button button-dark">WhatsApp 0821 8171 1009 <span>↗</span></a><a href="https://instagram.com/kupsmadu.2026" target="_blank" rel="noreferrer">Instagram @kupsmadu.2026 ↗</a></div></div></div>
+            <div className="damar-story-panel" style={{ position: "relative" }}><Image className="damar-story-background" src="/media/kups/damar-bujung.jpg" alt="" fill sizes="(max-width: 760px) 100vw, 50vw" /><div className="damar-story-overlay" /><div className="damar-story-copy"><span className="eyebrow">TUMBUH BERSAMA ALAM</span><h3>Satu lahan,<br />banyak kehidupan.</h3><p>KUPS Damar Bujung dibentuk pada 2023, berawal dari ketertarikan pada budidaya lebah Trigona. Sistem agrosilvopastura memadukan tanaman berkayu, pertanian, dan peternakan.</p><div className="contact-links"><a href={wa("082181711009", "Halo, saya ingin bertanya tentang produk KUPS Damar Bujung.")} className="button button-dark">WhatsApp 0821 8171 1009 <span>↗</span></a><a href="https://instagram.com/kupsmadu.2026" target="_blank" rel="noreferrer">Instagram @kupsmadu.2026 ↗</a></div></div></div>
             <div className="agro-graphic"><div className="agro-center">KEHIDUPAN<br />SELARAS</div><div className="agro-node node-tree"><span>🌳</span><b>Tanaman berkayu</b></div><div className="agro-node node-crop"><span>🌱</span><b>Vanili · pisang · kelapa</b></div><div className="agro-node node-bee"><span>🐝</span><b>Lebah Trigona</b></div><div className="agro-node node-goat"><span>🐐</span><b>Peternakan kambing</b></div><div className="agro-note">AGROSILVOPASTURA</div></div>
           </div>          <div className="product-heading"><span className="eyebrow">HASIL KUPS DAMAR BUJUNG</span><h3>Rasa dan karya dari desa.</h3><p>Produk dapat dipesan langsung melalui WhatsApp.</p></div>
           {siteProducts.length ? <div className="product-grid">{siteProducts.map((product, index) => <ProductCard key={product.id} product={product} index={index} onOrder={(name) => wa("082181711009", `Halo, saya ingin memesan ${name}.`)} />)}</div> : <div className="products-empty"><p>Produk KUPS akan tampil di sini setelah ditambahkan melalui admin.</p><a href="/admin">Kelola produk KUPS ↗</a></div>}
