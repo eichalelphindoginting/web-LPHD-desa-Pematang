@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { gsap } from "gsap";
 
@@ -104,6 +104,7 @@ export default function Home() {
   const newsDialogRef = useRef<HTMLDivElement>(null);
   const newsDragRef = useRef<{ pointerId: number; startX: number; startScrollLeft: number; moved: boolean } | null>(null);
   const suppressNewsClickRef = useRef(false);
+  const newsScrollTimeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -147,6 +148,8 @@ export default function Home() {
   const beginNewsDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.pointerType !== "mouse" || event.button !== 0) return;
     const track = event.currentTarget;
+    if (newsScrollTimeoutRef.current !== null) window.clearTimeout(newsScrollTimeoutRef.current);
+    newsScrollTimeoutRef.current = null;
     newsDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: track.scrollLeft, moved: false };
     suppressNewsClickRef.current = false;
     track.classList.add("is-dragging");
@@ -173,6 +176,15 @@ export default function Home() {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
+  const handleNewsScroll = () => {
+    if (newsDragRef.current) return;
+    if (newsScrollTimeoutRef.current !== null) window.clearTimeout(newsScrollTimeoutRef.current);
+    newsScrollTimeoutRef.current = window.setTimeout(() => {
+      newsScrollTimeoutRef.current = null;
+      updateNewsIndex();
+    }, 140);
+  };
+
   const suppressDraggedNewsClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!suppressNewsClickRef.current) return;
     event.preventDefault();
@@ -181,6 +193,7 @@ export default function Home() {
   };
 
   const updateNewsIndex = () => {
+    if (newsDragRef.current) return;
     const track = newsTrackRef.current;
     if (!track || !newsCardRefs.current.length) return;
     const center = track.getBoundingClientRect().left + track.clientWidth / 2;
@@ -201,7 +214,7 @@ export default function Home() {
     setNewsIndex(centeredIndex);
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!siteNews.length) return;
     const track = newsTrackRef.current;
     const activeCard = newsCardRefs.current[newsIndex];
@@ -213,15 +226,21 @@ export default function Home() {
       track.dataset.centered = String(siteNews.length);
     }
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    gsap.fromTo(activeCard, { rotationY: -18, rotationZ: 0, z: -80, scale: 0.92, autoAlpha: 0.82, transformPerspective: 1250 }, { rotationY: 0, rotationZ: 0, z: 0, y: 0, scale: 1, autoAlpha: 1, duration: 0.72, ease: "power3.out", overwrite: true });
-    newsCardRefs.current.forEach((card, index) => {
+    newsCardRefs.current.slice(0, siteNews.length * 3).forEach((card, index) => {
       if (!card || index === newsIndex) return;
       const distance = index - newsIndex;
       const side = distance < 0 ? -1 : 1;
       const steps = Math.abs(distance);
-      gsap.to(card, { rotationY: side < 0 ? 19 : -19, rotationZ: side * Math.min(steps * 1.2, 3), z: -Math.min(steps * 72, 250), y: Math.min(steps * 8, 24), scale: Math.max(0.78, 1 - steps * 0.075), autoAlpha: steps <= 2 ? 0.78 : 0, duration: 0.62, ease: "power3.out", overwrite: true });
+      const visibleSteps = Math.min(steps, 3);
+      gsap.set(card, { transformPerspective: 1400 });
+      gsap.to(card, { rotationY: side < 0 ? 34 : -34, rotationZ: side * Math.min(visibleSteps * 1.3, 4), z: -70 - visibleSteps * 45, x: side * visibleSteps * 16, y: visibleSteps * 7, scale: Math.max(0.76, 1 - visibleSteps * 0.09), autoAlpha: visibleSteps <= 2 ? 0.82 : 0, duration: 0.72, ease: "power3.out", overwrite: true });
     });
+    gsap.to(activeCard, { rotationY: 0, rotationZ: 0, z: 0, x: 0, y: 0, scale: 1, autoAlpha: 1, duration: 0.62, ease: "power3.out", overwrite: true });
   }, [newsIndex, siteNews.length]);
+
+  useEffect(() => () => {
+    if (newsScrollTimeoutRef.current !== null) window.clearTimeout(newsScrollTimeoutRef.current);
+  }, []);
 
   useEffect(() => {
     if (!selectedNews && !selectedSpecies) return;
@@ -336,7 +355,7 @@ export default function Home() {
 
       <section className="news-section" id="berita"><div className="page-wrap section">
         <div className="section-heading"><div><span className="eyebrow">KABAR DARI DESA</span><h2>Berita dan<br /><em>cerita Pematang.</em></h2></div><span className="heading-number">02 <i>/ 06</i></span></div>
-        {siteNews.length ? <><div className="news-carousel-controls"><span>{String(((newsIndex % siteNews.length) + siteNews.length) % siteNews.length + 1).padStart(2, "0")} / {String(siteNews.length).padStart(2, "0")} · Geser atau seret untuk melihat berita lainnya</span><div><button type="button" onClick={() => scrollNews(-1)} aria-label="Berita sebelumnya">←</button><button type="button" onClick={() => scrollNews(1)} aria-label="Berita berikutnya">→</button></div></div><div className="public-news-grid" ref={newsTrackRef} onScroll={updateNewsIndex} onPointerDown={beginNewsDrag} onPointerMove={moveNewsDrag} onPointerUp={endNewsDrag} onPointerCancel={endNewsDrag} onClickCapture={suppressDraggedNewsClick}>{[0, 1, 2].flatMap((cycle) => siteNews.map((item, itemIndex) => {
+        {siteNews.length ? <><div className="news-carousel-controls"><span>{String(((newsIndex % siteNews.length) + siteNews.length) % siteNews.length + 1).padStart(2, "0")} / {String(siteNews.length).padStart(2, "0")} · Geser atau seret untuk melihat berita lainnya</span><div><button type="button" onClick={() => scrollNews(-1)} aria-label="Berita sebelumnya">←</button><button type="button" onClick={() => scrollNews(1)} aria-label="Berita berikutnya">→</button></div></div><div className="public-news-grid" ref={newsTrackRef} onScroll={handleNewsScroll} onPointerDown={beginNewsDrag} onPointerMove={moveNewsDrag} onPointerUp={endNewsDrag} onPointerCancel={endNewsDrag} onClickCapture={suppressDraggedNewsClick}>{[0, 1, 2].flatMap((cycle) => siteNews.map((item, itemIndex) => {
           const cover = sitePhotos.find((photo) => photo.id === item.coverPhotoId);
           const index = cycle * siteNews.length + itemIndex;
           return <article className="public-news-card" key={`${cycle}-${item.id}`} ref={(node) => { newsCardRefs.current[index] = node; }}>
