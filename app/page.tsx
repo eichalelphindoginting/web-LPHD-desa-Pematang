@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { gsap } from "gsap";
 
@@ -102,6 +102,8 @@ export default function Home() {
   const newsTrackRef = useRef<HTMLDivElement>(null);
   const newsCardRefs = useRef<(HTMLElement | null)[]>([]);
   const newsDialogRef = useRef<HTMLDivElement>(null);
+  const newsDragRef = useRef<{ pointerId: number; startX: number; startScrollLeft: number; moved: boolean } | null>(null);
+  const suppressNewsClickRef = useRef(false);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -131,7 +133,8 @@ export default function Home() {
   }, [heroSlide]);
 
   const scrollNews = (direction: -1 | 1) => {
-    const nextIndex = Math.max(0, Math.min(siteNews.length - 1, newsIndex + direction));
+    if (!siteNews.length) return;
+    const nextIndex = newsIndex + direction;
     const track = newsTrackRef.current;
     const card = newsCardRefs.current[nextIndex];
     if (track && card) {
@@ -139,6 +142,42 @@ export default function Home() {
       const cardBounds = card.getBoundingClientRect();
       track.scrollTo({ left: track.scrollLeft + cardBounds.left + cardBounds.width / 2 - (trackBounds.left + trackBounds.width / 2), behavior: "smooth" });
     }
+  };
+
+  const beginNewsDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "mouse" || event.button !== 0) return;
+    const track = event.currentTarget;
+    newsDragRef.current = { pointerId: event.pointerId, startX: event.clientX, startScrollLeft: track.scrollLeft, moved: false };
+    suppressNewsClickRef.current = false;
+    track.classList.add("is-dragging");
+    track.setPointerCapture(event.pointerId);
+  };
+
+  const moveNewsDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = newsDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    const distance = event.clientX - drag.startX;
+    if (Math.abs(distance) > 5) drag.moved = true;
+    if (drag.moved) {
+      event.preventDefault();
+      event.currentTarget.scrollLeft = drag.startScrollLeft - distance;
+    }
+  };
+
+  const endNewsDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = newsDragRef.current;
+    if (!drag || drag.pointerId !== event.pointerId) return;
+    suppressNewsClickRef.current = drag.moved;
+    newsDragRef.current = null;
+    event.currentTarget.classList.remove("is-dragging");
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  };
+
+  const suppressDraggedNewsClick = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!suppressNewsClickRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    suppressNewsClickRef.current = false;
   };
 
   const updateNewsIndex = () => {
@@ -151,7 +190,15 @@ export default function Home() {
       const distance = Math.abs(bounds.left + bounds.width / 2 - center);
       return distance < best.distance ? { index, distance } : best;
     }, { index: 0, distance: Number.POSITIVE_INFINITY });
-    setNewsIndex(nearest.index);
+    let centeredIndex = nearest.index;
+    if (siteNews.length && centeredIndex < siteNews.length) centeredIndex += siteNews.length;
+    else if (siteNews.length && centeredIndex >= siteNews.length * 2) centeredIndex -= siteNews.length;
+    if (centeredIndex !== nearest.index) {
+      const originalCard = newsCardRefs.current[nearest.index];
+      const matchingCard = newsCardRefs.current[centeredIndex];
+      if (originalCard && matchingCard) track.scrollLeft += matchingCard.getBoundingClientRect().left - originalCard.getBoundingClientRect().left;
+    }
+    setNewsIndex(centeredIndex);
   };
 
   useEffect(() => {
@@ -159,17 +206,20 @@ export default function Home() {
     const track = newsTrackRef.current;
     const activeCard = newsCardRefs.current[newsIndex];
     if (!track || !activeCard) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (!track.dataset.centered) {
+    if (track.dataset.centered !== String(siteNews.length)) {
       const trackBounds = track.getBoundingClientRect();
       const cardBounds = activeCard.getBoundingClientRect();
       track.scrollLeft += cardBounds.left + cardBounds.width / 2 - (trackBounds.left + trackBounds.width / 2);
-      track.dataset.centered = "true";
+      track.dataset.centered = String(siteNews.length);
     }
-    gsap.fromTo(activeCard, { rotationY: -54, scale: 0.88, autoAlpha: 0.72, transformPerspective: 1100 }, { rotationY: 0, scale: 1, autoAlpha: 1, duration: 0.85, ease: "back.out(1.4)", overwrite: true });
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    gsap.fromTo(activeCard, { rotationY: -18, rotationZ: 0, z: -80, scale: 0.92, autoAlpha: 0.82, transformPerspective: 1250 }, { rotationY: 0, rotationZ: 0, z: 0, y: 0, scale: 1, autoAlpha: 1, duration: 0.72, ease: "power3.out", overwrite: true });
     newsCardRefs.current.forEach((card, index) => {
       if (!card || index === newsIndex) return;
-      gsap.to(card, { rotationY: Math.max(-34, Math.min(34, (index - newsIndex) * -18)), scale: 0.91, autoAlpha: 0.72, duration: 0.65, ease: "power3.out", overwrite: true });
+      const distance = index - newsIndex;
+      const side = distance < 0 ? -1 : 1;
+      const steps = Math.abs(distance);
+      gsap.to(card, { rotationY: side < 0 ? 19 : -19, rotationZ: side * Math.min(steps * 1.2, 3), z: -Math.min(steps * 72, 250), y: Math.min(steps * 8, 24), scale: Math.max(0.78, 1 - steps * 0.075), autoAlpha: steps <= 2 ? 0.78 : 0, duration: 0.62, ease: "power3.out", overwrite: true });
     });
   }, [newsIndex, siteNews.length]);
 
@@ -194,6 +244,7 @@ export default function Home() {
       .then((content) => {
         if (!content) return;
         setSiteNews(content.news ?? []);
+        setNewsIndex((content.news ?? []).length);
         setSitePhotos(content.photos ?? []);
         setSiteSpecies(content.species ?? []);
         setSiteProducts(content.products ?? []);
@@ -285,13 +336,14 @@ export default function Home() {
 
       <section className="news-section" id="berita"><div className="page-wrap section">
         <div className="section-heading"><div><span className="eyebrow">KABAR DARI DESA</span><h2>Berita dan<br /><em>cerita Pematang.</em></h2></div><span className="heading-number">02 <i>/ 06</i></span></div>
-        {siteNews.length ? <><div className="news-carousel-controls"><span>{String(newsIndex + 1).padStart(2, "0")} / {String(siteNews.length).padStart(2, "0")} · Geser untuk melihat berita lainnya</span><div><button type="button" onClick={() => scrollNews(-1)} aria-label="Berita sebelumnya" disabled={newsIndex === 0}>←</button><button type="button" onClick={() => scrollNews(1)} aria-label="Berita berikutnya" disabled={newsIndex >= siteNews.length - 1}>→</button></div></div><div className="public-news-grid" ref={newsTrackRef} onScroll={updateNewsIndex}>{siteNews.map((item, index) => {
+        {siteNews.length ? <><div className="news-carousel-controls"><span>{String(((newsIndex % siteNews.length) + siteNews.length) % siteNews.length + 1).padStart(2, "0")} / {String(siteNews.length).padStart(2, "0")} · Geser atau seret untuk melihat berita lainnya</span><div><button type="button" onClick={() => scrollNews(-1)} aria-label="Berita sebelumnya">←</button><button type="button" onClick={() => scrollNews(1)} aria-label="Berita berikutnya">→</button></div></div><div className="public-news-grid" ref={newsTrackRef} onScroll={updateNewsIndex} onPointerDown={beginNewsDrag} onPointerMove={moveNewsDrag} onPointerUp={endNewsDrag} onPointerCancel={endNewsDrag} onClickCapture={suppressDraggedNewsClick}>{[0, 1, 2].flatMap((cycle) => siteNews.map((item, itemIndex) => {
           const cover = sitePhotos.find((photo) => photo.id === item.coverPhotoId);
-          return <article className="public-news-card" key={item.id} ref={(node) => { newsCardRefs.current[index] = node; }}>
+          const index = cycle * siteNews.length + itemIndex;
+          return <article className="public-news-card" key={`${cycle}-${item.id}`} ref={(node) => { newsCardRefs.current[index] = node; }}>
             <button className="public-news-cover" type="button" onClick={() => setSelectedNews(item)} aria-label={`Buka berita: ${item.title}`}>{cover ? <img src={cover.src} alt={cover.alt} loading="lazy" /> : <span>🌿</span>}</button>
             <div className="public-news-copy"><small>{new Date(item.publishedAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}</small><h3><button type="button" onClick={() => setSelectedNews(item)}>{item.title}</button></h3><p>{item.excerpt}</p><button className="public-news-read" type="button" onClick={() => setSelectedNews(item)}>Baca berita lengkap <span>↗</span></button></div>
           </article>;
-        })}</div></> : <div className="news-empty"><span>✳</span><p>Belum ada berita yang diterbitkan. Kabar kegiatan LPHD akan tampil di sini.</p></div>}
+        }))}</div></> : <div className="news-empty"><span>✳</span><p>Belum ada berita yang diterbitkan. Kabar kegiatan LPHD akan tampil di sini.</p></div>}
       </div></section>
       <section className="section about-section page-wrap" id="tentang">
         <div className="section-heading"><div><span className="eyebrow">TENTANG KAMI</span><h2>Hutan terjaga,<br /><em>masyarakat berdaya.</em></h2></div><span className="heading-number">03 <i>/ 06</i></span></div>
