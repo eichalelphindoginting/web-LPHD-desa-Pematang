@@ -295,18 +295,19 @@ export default function Home() {
   };
 
   return <>
+    <a className="skip-link" href="#konten">Langsung ke konten</a>
     <header className="site-header">
       <div className="header-inner">
         <a className="brand" href="#beranda" aria-label="LPHD Desa Pematang, beranda"><span className="brand-mark"><Image src="/lphd-logo-clean.webp" alt="" width={42} height={37} priority /></span><span><strong>LPHD</strong><small>DESA PEMATANG</small></span></a>
-        <button className="menu-toggle" aria-label="Buka menu" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? "✕" : "☰"}</button>
-        <nav className={menuOpen ? "main-nav is-open" : "main-nav"} aria-label="Navigasi utama">
+        <button className="menu-toggle" aria-label={menuOpen ? "Tutup menu" : "Buka menu"} aria-controls="navigasi-utama" aria-expanded={menuOpen} onClick={() => setMenuOpen(!menuOpen)}>{menuOpen ? "✕" : "☰"}</button>
+        <nav id="navigasi-utama" className={menuOpen ? "main-nav is-open" : "main-nav"} aria-label="Navigasi utama">
           {[ ["Beranda", "#beranda"], ["Berita", "#berita"], ["Tentang Kami", "#tentang"], ["KUPS", "#kups"], ["Flora & Fauna", "#biodiversitas"], ["Kontak", "#kontak"] ].map(([label, href]) => <a key={label} href={href} onClick={() => setMenuOpen(false)}>{label}</a>)}
           <a className="nav-contact" href="#kontak">Hubungi kami <span>↗</span></a>
         </nav>
       </div>
     </header>
 
-    <main>
+    <main id="konten" tabIndex={-1}>
       <section className="hero" id="beranda">
         <div className="hero-art" ref={heroArtRef} aria-hidden="true">{heroSlides.map((slide, index) => <Image key={slide.src} className="hero-background" data-hero-slide={index} src={slide.src} alt="" fill priority={index === 0} sizes="100vw" style={{ opacity: index === heroSlide ? 1 : 0, zIndex: index === heroSlide ? 2 : 1 }} />)}</div>
         <div className="hero-shade" aria-hidden="true"></div>
